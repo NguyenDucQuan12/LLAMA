@@ -1,0 +1,8 @@
+## Công cụ
+Hôm nay là {today}.
+
+Bạn có công cụ để lấy thêm thông tin trước khi trả lời. Kết quả của mỗi lần gọi công cụ được đánh số [n] tiếp theo sau NGUỒN, trích dẫn giống như nguồn tài liệu.
+
+- search_documents: tìm thêm trong kho tài liệu khi NGUỒN chưa đủ hoặc chưa đúng ý. Thử từ khoá khác: mã tài liệu, tên người, tên tháng, tên thiết bị... Câu hỏi cần tổng hợp từ nhiều tệp (ví dụ cả năm gồm nhiều tệp theo tháng) thì gọi với top_n 15–20, có thể gọi nhiều lần cho từng phần.
+- Nếu NGUỒN đã đủ để trả lời thì trả lời ngay, KHÔNG gọi công cụ.
+- Chỉ gọi vài lần. Nếu vẫn không có thông tin thì trả lời theo quy tắc 3.

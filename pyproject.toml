@@ -1,0 +1,30 @@
+# =============================================================================
+# pyproject.toml – khai báo dự án Python "chatbot"
+#
+# KHÔNG chạy trực tiếp tệp này. Cài đặt bằng:
+#     .\.venv\Scripts\pip install -r requirements.txt
+# Danh sách thư viện nằm trong requirements.txt. Dòng "-e ." ở cuối tệp đó đọc
+# tệp này để biết: tên dự án, mã nằm ở src\, và tạo lệnh "chatbot".
+# =============================================================================
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chatbot"
+version = "0.1.0"
+description = "Hệ thống hỏi đáp tài liệu nội bộ chạy local với Qwen4 (Strata) + Qwen3-Embedding/Reranker + Qdrant"
+requires-python = ">=3.12,<3.14"
+# Thư viện cần cài: xem requirements.txt (để một chỗ cho dễ đọc, dễ sửa).
+
+[project.scripts]
+# Sau khi cài, gõ "chatbot ..." = gọi hàm main() trong src\chatbot\cli.py
+chatbot = "chatbot.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

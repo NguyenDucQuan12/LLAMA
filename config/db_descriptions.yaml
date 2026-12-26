@@ -1,0 +1,145 @@
+# =============================================================================
+# config/db_descriptions.yaml – Mô tả CSDL viết tay để chatbot hiểu NGHĨA dữ liệu
+# =============================================================================
+# Chatbot tự đọc tên bảng, tên cột, kiểu dữ liệu và các giá trị có thể có của
+# cột ít giá trị (ví dụ decision {OK|NG|REVIEW|ERROR}). Tệp này BỔ SUNG phần
+# máy không tự biết được: bảng dùng để làm gì, cột nghĩa là gì, đơn vị, cách nối
+# bảng, quy ước nghiệp vụ.
+#
+# Mô tả càng rõ, câu SQL model viết càng đúng. Khi model hay viết sai một câu
+# hỏi nào đó (xem bằng "chatbot chat --debug" hoặc "chatbot traces"), hãy bổ sung
+# mô tả/ghi chú ở đây rồi khởi động lại chương trình.
+#
+# Cấu trúc:
+#   <TênCSDL>:
+#     desc : mô tả ngắn cả CSDL (dùng để model chọn đúng CSDL)
+#     notes: ghi chú nghiệp vụ, cách nối bảng, mẹo viết truy vấn
+#     tables:
+#       <schema.bảng>:
+#         desc   : mô tả bảng
+#         hide   : true = không cho model thấy bảng này (bảng kỹ thuật, rỗng...)
+#         columns: { <cột>: <mô tả> }
+#
+# Xem kết quả cuối cùng model nhận được:  chatbot sql
+# Bảng nhạy cảm (Users, mật khẩu, OTP...) bị chặn ở SQL_EXCLUDE_TABLES trong .env
+# và bằng quyền DENY của login chatbot_reader – KHÔNG cần khai báo ở đây.
+# =============================================================================
+
+LabelHistTest:
+  desc: >-
+    Lịch sử KIỂM TRA NHÃN tự động bằng camera trên các trạm (station ST-01..ST-04):
+    mỗi lần chụp nhãn là một bản ghi với kết quả OK/NG/REVIEW/ERROR, các lỗi chi tiết
+    theo vùng (ROI: LOT_NO, EXP_DATE, REF_CODE, BARCODE, LOGO), và hàng đợi job xử lý ảnh.
+  notes: >-
+    Tỉ lệ NG theo trạm/ngày = số bản ghi decision='NG' chia tổng bản ghi, nhóm theo station
+    và inspected_day. Lỗi chi tiết: JOIN Inspection.Issues i ON i.record_id = r.id.
+    Thời gian dùng inspected_at (giờ địa phương); lọc theo ngày dùng inspected_day.
+    Dữ liệu demo có source_mode = 'demo'.
+  tables:
+    Inspection.Records:
+      desc: mỗi dòng = một lần kiểm tra một nhãn
+      columns:
+        inspected_at: thời điểm kiểm tra (giờ địa phương)
+        inspected_day: ngày kiểm tra (cột tính sẵn từ inspected_at)
+        station: mã trạm kiểm tra, ví dụ ST-01, ST-02, ST-03, ST-04
+        master_id: mã mẫu nhãn chuẩn đang so sánh (model sản phẩm)
+        decision: kết quả máy chấm (OK đạt, NG lỗi, REVIEW cần người xem, ERROR lỗi hệ thống)
+        reason: lý do tóm tắt khi NG/REVIEW
+        ng_rois: danh sách vùng bị NG (JSON)
+        review_rois: danh sách vùng cần xem lại (JSON)
+        defect_count: số lỗi chi tiết
+        operator: công nhân vận hành trạm (mã - tên)
+        worker_id: máy/tiến trình xử lý ảnh
+        process_ms: thời gian xử lý (mili giây)
+        verdict: kết luận của QA sau khi xem lại ('' chưa xem, NG_CONFIRMED lỗi thật, FALSE_ALARM báo nhầm)
+        verdict_by: người QA kết luận
+        verdict_note: ghi chú của QA
+        error: thông báo lỗi khi decision = ERROR
+        source_mode: nguồn dữ liệu ('demo' = dữ liệu thử)
+    Inspection.Issues:
+      desc: lỗi chi tiết của từng lần kiểm tra (nhiều dòng cho một Records.id)
+      columns:
+        record_id: = Inspection.Records.id
+        roi_name: vùng trên nhãn (LOT_NO số lô, EXP_DATE hạn dùng, REF_CODE mã tham chiếu, BARCODE mã vạch, LOGO)
+        kind: loại lỗi (text_mismatch chữ sai, blur mờ, missing thiếu, barcode_unreadable, position_shift lệch)
+        severity: mức độ (NG hoặc REVIEW)
+        read_text: chữ máy đọc được
+        expected_text: chữ mong đợi
+    Queue_job.Jobs:
+      desc: hàng đợi job xử lý ảnh phía server
+      columns:
+        status: trạng thái (queued chờ, running đang chạy, succeeded xong, failed lỗi)
+        target: trạm gửi job
+        task: loại xử lý (compare so mẫu, ocr đọc chữ)
+        created: lúc tạo job
+        started: lúc bắt đầu chạy
+        finished: lúc chạy xong
+        attempt: số lần thử
+        error: thông báo lỗi nếu failed
+    Inspection.Settings: {hide: true}
+    Queue_job.QueueSettings: {hide: true}
+
+WaveLoggerDB_Test:
+  desc: >-
+    Dữ liệu ĐO RUNG (vibration) của máy sản xuất: máy (Machine), vị trí đo (Position),
+    cảm biến gia tốc (Sensor), bộ ghi (Logger), tệp đo (ImportFile), đặc trưng rung đã
+    tính cho từng tệp + cảm biến (ChannelFeature: RMS, Peak, Kurtosis...), ngưỡng cảnh báo
+    (ThresholdSetting) và lịch sử đổi ngưỡng (ThresholdAudit).
+  notes: >-
+    Muốn xem rung theo máy/cảm biến theo thời gian: dùng view dbo.vFeature (đã nối sẵn
+    tệp đo, cảm biến, máy, vị trí; StartTime là thời điểm đo). Rms, Peak, MinV, MaxV đơn vị g.
+    Ngưỡng: dbo.ThresholdSetting với SettingKey 'RMS_WARN_G' (cảnh báo) và 'RMS_ALARM_G'
+    (báo động), SettingValue là chuỗi số -> dùng TRY_CAST(SettingValue AS float).
+    MachineId NULL = ngưỡng chung cho mọi máy; có MachineId = ngưỡng riêng của máy đó
+    (ưu tiên ngưỡng riêng). "Vượt ngưỡng" = Rms > ngưỡng tương ứng.
+    Ngưỡng áp dụng cho từng máy: SELECT m.MachineCode,
+    COALESCE(MAX(CASE WHEN t.MachineId = m.MachineId AND t.SettingKey='RMS_WARN_G' THEN TRY_CAST(t.SettingValue AS float) END),
+             MAX(CASE WHEN t.MachineId IS NULL AND t.SettingKey='RMS_WARN_G' THEN TRY_CAST(t.SettingValue AS float) END)) AS WarnG
+    (tương tự cho RMS_ALARM_G) FROM dbo.Machine m CROSS JOIN dbo.ThresholdSetting t GROUP BY m.MachineCode.
+    "Hiện tại / mới nhất" = lần đo có StartTime lớn nhất của từng cảm biến (ROW_NUMBER() OVER (PARTITION BY SensorId ORDER BY StartTime DESC)).
+    Mã máy demo bắt đầu bằng 'DEMO-'.
+  tables:
+    dbo.vFeature:
+      desc: đặc trưng rung theo từng lần đo, đã kèm tên máy/vị trí/cảm biến (NÊN DÙNG view này)
+      columns:
+        StartTime: thời điểm bắt đầu đo
+        Rms: giá trị hiệu dụng của rung (g) – chỉ số chính để đánh giá rung
+        Peak: biên độ đỉnh (g)
+        Kurtosis: độ nhọn (>3 gợi ý va đập, hỏng vòng bi)
+        CrestFactor: Peak/Rms
+        Axis: trục đo X/Y/Z
+    dbo.vSensor:
+      desc: danh sách cảm biến kèm máy và vị trí
+    dbo.vChannelMap:
+      desc: kênh nào của bộ ghi nối với cảm biến nào (IsCurrent=1 là đang dùng)
+    dbo.Machine:
+      desc: danh sách máy
+      columns:
+        Area: khu vực/công đoạn (Coiling cuốn, Grinding mài, Coating phủ, Marking khắc)
+    dbo.Sensor:
+      desc: cảm biến gia tốc gắn trên máy
+      columns:
+        Sensitivity: độ nhạy (mV/g)
+        Unit: đơn vị đo (g)
+    dbo.ChannelFeature:
+      desc: đặc trưng rung thô (FileId + SensorId); thường dùng dbo.vFeature thay thế
+    dbo.ImportFile:
+      desc: tệp dữ liệu đo đã nhập (mỗi tệp = một lần đo của một bộ ghi)
+    dbo.ThresholdSetting:
+      desc: ngưỡng cảnh báo rung đang áp dụng
+      columns:
+        MachineId: NULL = ngưỡng chung; có giá trị = ngưỡng riêng của máy
+        SettingKey: RMS_WARN_G ngưỡng cảnh báo, RMS_ALARM_G ngưỡng báo động (g)
+        SettingValue: giá trị ngưỡng (chuỗi số, dùng TRY_CAST)
+        UpdatedByName: người cập nhật
+    dbo.ThresholdAudit:
+      desc: lịch sử thay đổi ngưỡng (ai đổi, khi nào, giá trị cũ/mới, lý do ở cột Note)
+    dbo.WaveImportLogs:
+      desc: nhật ký nhập tệp đo (Imported thành công, Warning, Error, Duplicate trùng)
+    dbo.ChannelMap: {hide: true}
+    dbo.WaveImportChannels: {hide: true}
+    dbo.WaveImportFileInfos: {hide: true}
+    dbo.WaveImportFileStatus: {hide: true}
+    dbo.WaveImportFormatProfiles: {hide: true}
+    dbo.WaveImportSettings: {hide: true}
+    dbo.WaveImportSources: {hide: true}

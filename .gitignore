@@ -1,23 +1,54 @@
-# Thư mục môi trường ảo
-.llama_venv/
-.llamavenv/
+# =============================================================================
+# .gitignore – những thứ KHÔNG được đưa lên git
+# =============================================================================
 
+# --- Bí mật: khoá API, mật khẩu -------------------------------------------
+# (Lưu ý: .gitignore KHÔNG cho chú thích ở cuối dòng, chỉ ở dòng riêng)
+.env
+.env.*
+# riêng tệp mẫu (không chứa khoá thật) thì được commit
+!.env.example
 
-# Visual code
-.vscode/
+# --- Tài liệu nội bộ của công ty (không bao giờ đưa lên git) ---------------
+Documents/
+*.docx
+*.doc
+*.xlsx
+*.xlsm
+*.xls
+*.pdf
+*.pptx
 
+# --- Dữ liệu sinh ra khi chạy: vector, Markdown đã chuyển đổi, nhật ký ------
+# (chứa nội dung tài liệu nên cũng là dữ liệu nhạy cảm)
+data/
+logs/
+*.sqlite
+*.sqlite3
 
-# Các tệp tạm thời
-*.tmp
+# --- Model và công cụ tải về (rất nặng, tải lại được) ----------------------
+models/
+tools/
+*.gguf
+*.safetensors
 
-# các tệp sinh ra từ Python
+# --- Python -----------------------------------------------------------------
+.venv/
+venv/
 __pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+build/
+dist/
 
-
-
-
-# Thư mục chứa qdrant nội bộ
-qdrant_local_storage/
-
-# Thư mục chứa chunk
-outputs/
+# --- Gradio, IDE, hệ điều hành -----------------------------------------------
+.gradio/
+flagged/
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini
+.DS_Store

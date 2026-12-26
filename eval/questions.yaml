@@ -1,0 +1,56 @@
+# =============================================================================
+# eval/questions.yaml – Bộ câu hỏi đánh giá (chạy: chatbot eval)
+#
+# Mỗi câu gồm:
+#   question       : câu hỏi, viết như người dùng thật sẽ hỏi
+#   expected_paths : tệp/thư mục chứa đáp án (đường dẫn TƯƠNG ĐỐI trong Documents/,
+#                    chỉ cần một phần của đường dẫn). Dùng để chấm phần TÌM KIẾM:
+#                    đoạn tìm được có thuộc tệp này không.
+#   must_contain   : các chuỗi PHẢI có trong câu trả lời (chấm tự động, không phân
+#                    biệt hoa thường; "0,4" và "0.4" coi như nhau). Để [] nếu đáp án
+#                    là mô tả dài, cần người chấm.
+#   answer         : đáp án đúng, để người chấm đối chiếu
+#   type           : loại câu hỏi (tra cứu, quy trình, số liệu Excel, ...)
+#
+# Thêm câu mới: chép một khối "- id: ..." rồi sửa. Nên có 100–150 câu, gồm cả
+# câu hỏi tiếng Anh/Nhật và 10–15% câu KHÔNG có trong tài liệu (expected_paths: []).
+# =============================================================================
+
+- id: 1
+  type: số liệu Excel
+  question: Tổng thời gian OT của nhân viên Nguyễn Đức Quân trong tháng 12
+  expected_paths: ["AIX Department/OT Plan/OT Plan tháng 12-2026.xlsx"]
+  must_contain: ["22.5"]
+  answer: >
+    22.5 giờ. Dòng của Nguyễn Đức Quân (ID 10739) có 9 ngày OT, mỗi ngày 2.5 giờ;
+    cũng có thể đọc ở cột Total.
+
+- id: 2
+  type: quy trình
+  question: Quy trình tạo 1 phần mềm mới
+  expected_paths: ["Cap3_Quy_trinh/QT-IT-01_Quy_trinh_phat_trien_phan_mem_va_kiem_chung_HTMTH.docx"]
+  must_contain: []
+  answer: Các bước theo QT-IT-01 Quy trình phát triển phần mềm và kiểm chứng HTMTH.
+
+- id: 3
+  type: tiến độ dự án
+  question: Phần mềm đánh giá đường kính tự động đã đến bước nào rồi
+  expected_paths: ["ECR/2026-10. Auto Judgment for item fielder 25& 25 Flex/"]
+  must_contain: []
+  answer: >
+    Thư mục ECR "2026-10. Auto Judgment for item fielder 25& 25 Flex" mới có các tài
+    liệu tổng quan hệ thống, FMEA, AVPE (tiêu chuẩn tip coating) và bản scan ECR bước 1.
+
+- id: 4
+  type: biểu mẫu
+  question: Lấy cho tôi thông tin cần thiết để ngừng sử dụng một hệ thống
+  expected_paths: ["Cap4_Bieu_mau/BM-IT-26_Bien_ban_ngung_su_dung_he_thong_Retirement.docx"]
+  must_contain: ["BM-IT-26"]
+  answer: Các thông tin trong biểu mẫu BM-IT-26 Biên bản ngừng sử dụng hệ thống (Retirement).
+
+- id: 5
+  type: tra cứu thông số
+  question: Trong thao tác kiểm tra định kỳ máy laser marker thì tiêu chuẩn nào đánh giá đường ống khí không bị rò rỉ, gãy gập
+  expected_paths: ["AVPE-0008 V3.00"]
+  must_contain: ["0.4", "0.6"]
+  answer: Áp suất 0.4–0.6 MPa, theo AVPE-0008 V3.00 Hướng dẫn thao tác kiểm tra định kỳ máy laser marker.

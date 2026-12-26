@@ -1,0 +1,2 @@
+prometheus_client>=0.20,<1
+psutil>=5.9,<8

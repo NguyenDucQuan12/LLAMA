@@ -1,0 +1,61 @@
+# =============================================================================
+# eval/conversations.yaml – Bộ hội thoại NHIỀU LƯỢT để đo bộ nhớ hội thoại và agent SQL
+# =============================================================================
+# Chạy:  chatbot eval-chat
+#
+# Mỗi hội thoại gồm nhiều lượt hỏi liên tiếp; lịch sử được gửi kèm như khi
+# người dùng chat thật. Mỗi lượt có thể kiểm tra:
+#   rewrite_must_contain : câu hỏi SAU KHI VIẾT LẠI phải chứa các chuỗi này
+#                          (đo bộ nhớ: "anh ấy" có được thay bằng đúng tên không)
+#   must_contain         : câu trả lời phải chứa TẤT CẢ các chuỗi này
+#   must_contain_any     : câu trả lời chứa ÍT NHẤT MỘT chuỗi trong danh sách
+#   expect_files         : câu trả lời phải trích dẫn một tệp có đường dẫn chứa chuỗi này
+#   expect_sql           : true = model phải gọi run_sql; false = không được gọi
+# Không ghi gì = chỉ chạy và in kết quả để đọc bằng mắt.
+#
+# Thêm hội thoại mới khi phát hiện chatbot "quên" ngữ cảnh ở một kiểu câu nào đó.
+# Dữ liệu SQL dùng bộ demo (scripts/demo/seed_demo_data.py) – tên người, mã máy là giả.
+# =============================================================================
+
+- id: C1
+  name: Hỏi về một người rồi hỏi tiếp bằng đại từ (tài liệu Excel OT)
+  turns:
+    - q: "Nguyễn Đức Quân là ai?"
+      must_contain: ["Nguyễn Đức Quân"]
+      expect_files: ["OT Plan"]
+    - q: "Tháng 12 anh ấy đăng ký OT tổng cộng bao nhiêu giờ?"
+      rewrite_must_contain: ["Nguyễn Đức Quân"]
+      must_contain: ["22.5"]
+      expect_files: ["OT Plan"]
+    - q: "Thời gian OT của anh ấy còn lại bao nhiêu trong năm?"
+      rewrite_must_contain: ["Nguyễn Đức Quân"]
+
+- id: C2
+  name: Hỏi tiếp về một quy trình
+  turns:
+    - q: "Quy trình QT-IT-01 nói về việc gì?"
+      expect_files: ["QT-IT-01"]
+    - q: "Quy trình đó gồm những bước nào?"
+      rewrite_must_contain: ["QT-IT-01"]
+      expect_files: ["QT-IT-01"]
+
+- id: C3
+  name: Số liệu kiểm tra nhãn (SQL LabelHistTest) + hỏi tiếp
+  turns:
+    - q: "Tuần trước trạm kiểm tra nhãn nào có tỉ lệ NG cao nhất?"
+      expect_sql: true
+      must_contain: ["ST-03"]
+    - q: "Lỗi ở trạm đó chủ yếu là lỗi gì?"
+      rewrite_must_contain: ["ST-03"]
+      expect_sql: true
+      must_contain: ["LOT_NO"]
+
+- id: C4
+  name: Độ rung máy (SQL WaveLoggerDB_Test) + hỏi tiếp
+  turns:
+    - q: "Hiện có máy nào rung vượt ngưỡng cảnh báo không?"
+      expect_sql: true
+      must_contain: ["DEMO-GRIND-02"]
+    - q: "Ngưỡng cảnh báo chung đó được đổi lần gần nhất khi nào, vì sao?"
+      expect_sql: true
+      must_contain_any: ["vòng bi", "2026-11-20", "20/11"]

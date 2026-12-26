@@ -1,0 +1,21 @@
+# strata-exporter.service – đưa số liệu của Strata và GPU ra http://127.0.0.1:9501/metrics cho
+# Prometheus/Grafana đọc. Không có dịch vụ này thì chatbot vẫn chạy bình thường.
+[Unit]
+Description=llm_placement_exporter (chế độ Strata): /health, /metrics của Strata và GPU -> 127.0.0.1:9501
+After=network-online.target
+
+[Service]
+User=__SVC_USER__
+Group=__SVC_USER__
+Environment=AI_ROOT=__AI_ROOT__
+Environment=PYTHONUNBUFFERED=1
+# API key để đọc được /metrics của Strata
+EnvironmentFile=__AI_ROOT__/config/strata.env
+# run_exporter.py đọc cổng Strata trong strata.conf rồi chạy exporter bằng Python của venv
+ExecStart=/usr/bin/python3 __AI_ROOT__/bin/run_exporter.py
+# Exporter thoát vì bất kỳ lý do gì thì tự chạy lại sau 5 giây
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

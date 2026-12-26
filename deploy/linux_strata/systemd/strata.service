@@ -1,0 +1,44 @@
+# strata.service – khai báo cho systemd (trình quản lý dịch vụ của Ubuntu) cách chạy Qwen4.
+# install.py chép tệp này sang /etc/systemd/system/. Sửa ở đây thì phải chạy lại install.py.
+# Chú thích phải đứng riêng một dòng: viết ở cuối dòng thì systemd coi là một phần của giá trị.
+[Unit]
+Description=Strata - Qwen4-35B-A3B (API cho chatbot)
+Documentation=https://github.com/Niko1221/Strata/blob/main/docs/TERMINAL_LAUNCH.md
+# Chờ mạng và driver NVIDIA sẵn sàng rồi mới chạy
+After=network-online.target nvidia-persistenced.service
+Wants=network-online.target
+
+[Service]
+# "strata launch --no-tui" chạy engine nền rồi trả về, nên dùng oneshot + RemainAfterExit.
+# Engine vẫn nằm trong cgroup của unit: "systemctl stop strata" dừng sạch cả engine.
+# Strata không tự khởi động lại khi engine chết: strata-watchdog.timer lo việc đó.
+# __AI_ROOT__ và __SVC_USER__ được install.py thay bằng giá trị trong config.py.
+Type=oneshot
+RemainAfterExit=yes
+# Chạy dưới user dịch vụ, không phải root: Strata có lỗ hổng cũng không chiếm được cả máy
+User=__SVC_USER__
+Group=__SVC_USER__
+# Biến môi trường cho Strata: HOME = nơi lưu preset, cấu hình; PATH = nơi tìm chương trình strata;
+# PYTHONUNBUFFERED=1 = log hiện ngay, không bị giữ lại trong bộ đệm
+Environment=HOME=__AI_ROOT__
+Environment=AI_ROOT=__AI_ROOT__
+Environment=PATH=__AI_ROOT__/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PYTHONUNBUFFERED=1
+# Nạp API key (STRATA_API_KEY=...) từ tệp quyền 600, không ghi key trong unit này
+EnvironmentFile=__AI_ROOT__/config/strata.env
+# ExecStart = lệnh chạy khi "systemctl start"; ExecStop = lệnh chạy khi "systemctl stop"
+ExecStart=/usr/bin/python3 __AI_ROOT__/bin/start_strata.py
+ExecStop=/usr/bin/python3 __AI_ROOT__/bin/stop_strata.py
+# Cho tối đa 30 phút để nạp mô hình (lần đầu rất lâu) và 3 phút để dừng; quá thì systemd coi là lỗi
+TimeoutStartSec=1800
+TimeoutStopSec=180
+# Strata ghim toàn bộ expert trong RAM (tài liệu Docker của Strata dùng --ulimit memlock=-1)
+LimitMEMLOCK=infinity
+# Số tệp / kết nối được mở cùng lúc
+LimitNOFILE=65536
+# Ưu tiên CPU cao hơn một chút so với chương trình thường (số càng nhỏ càng ưu tiên)
+Nice=-5
+
+[Install]
+# "systemctl enable" sẽ cho dịch vụ tự chạy mỗi khi bật máy
+WantedBy=multi-user.target

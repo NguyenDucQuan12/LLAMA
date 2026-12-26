@@ -1,0 +1,77 @@
+# =============================================================================
+# docker-compose.gpu.yml – BẢN GPU cho server embedding (tuỳ chọn)
+#
+# TỆP NÀY LÀM GÌ: GHI ĐÈ dịch vụ "embed" trong docker-compose.yml. Docker đọc tệp gốc trước,
+# rồi lấy các dòng ở đây thay vào: đổi image sang bản CUDA, cấp MỘT card NVIDIA cho container
+# và đưa model lên GPU. Qdrant giữ nguyên. Tên dịch vụ (embed), tên container (chatbot-embed),
+# cổng 8001, khoá... không đổi, nên mọi lệnh trong tài liệu vẫn dùng như bản CPU và phía
+# chatbot không phải sửa gì.
+#
+# KHI NÀO DÙNG: card NVIDIA của máy chạy embedding CÒN TRỐNG khoảng 6 GB trở lên, tức là
+#   - máy có một card khác đang rảnh, hoặc
+#   - Qwen4 (Strata) đang tạm tắt.
+# KHÔNG dùng trên card đang chạy Qwen4: Strata chiếm gần hết VRAM (đo được ~21/24 GB), thêm
+# embedding (~5,5 GB) thì một trong hai sẽ báo thiếu bộ nhớ. Máy chỉ có một card thì phải đưa
+# embedding về CPU trước khi bật lại Qwen4.
+#
+# CẦN CÓ TRÊN MÁY LINUX: driver NVIDIA + NVIDIA Container Toolkit (phần giúp Docker dùng được
+# GPU). Kiểm tra bằng lệnh:
+#   docker run --rm --gpus all ubuntu nvidia-smi
+#       Chạy thử một container Ubuntu tạm (--rm = xong thì tự xoá), cho nó thấy mọi card
+#       (--gpus all) rồi gõ nvidia-smi bên trong. In ra bảng card = đạt.
+#
+# BẬT / TẮT bằng dòng COMPOSE_FILE trong .env (Docker Compose tự đọc dòng này để biết phải
+# dùng những tệp nào; hai tệp cách nhau dấu ":", tệp sau ghi đè tệp trước):
+#   bật : COMPOSE_FILE=docker-compose.yml:docker-compose.gpu.yml
+#   tắt : xoá dòng đó (hoặc thêm # ở đầu)  -> chạy lại bản CPU
+#
+# CHUYỂN TỪ BẢN NÀY SANG BẢN KIA (Qdrant vẫn chạy, dữ liệu không mất):
+#   docker compose stop embed
+#       Dừng container embedding đang chạy, để trả lại cổng 8001 và CPU/GPU.
+#   docker compose rm -f embed
+#       Xoá container đã dừng (-f = không hỏi lại). Model nằm ở models/ nên không mất.
+#   nano .env
+#       Sửa dòng COMPOSE_FILE như trên.
+#   docker compose up -d embed
+#       Tạo container mới theo cấu hình vừa sửa rồi chạy nền.
+#   docker compose logs -f embed
+#       Xem nhật ký; bản GPU phải thấy "offloaded N/N layers to GPU" = model đã lên GPU.
+# KHÔNG dùng "docker compose start" hay "restart" để chuyển: hai lệnh đó chạy lại container CŨ
+# với cấu hình CŨ, sửa .env cũng không có tác dụng.
+#
+# Đổi CPU <-> GPU không phải nạp lại tài liệu: cùng một tệp model thì vector như nhau.
+# Chi tiết: docs/HUONG_DAN_EMBEDDING_LINUX.md, mục 3 "(Tuỳ chọn) Chạy embedding bằng GPU".
+# Tệp này phải giữ dòng kiểu Linux (LF) vì chạy trên Ubuntu.
+# =============================================================================
+services:
+  embed:
+    # Bản llama.cpp có CUDA (EMBED_GPU_IMAGE trong .env):
+    #   ...:server-cuda   (= cuda12) chạy với driver NVIDIA từ 525 trở lên – an toàn nhất
+    #   ...:server-cuda13 cần driver từ 580 trở lên
+    # Xem driver đang cài: gõ nvidia-smi, dòng đầu có "Driver Version".
+    image: ${EMBED_GPU_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda}
+    # Cấp card NVIDIA cho container; không có khối này thì container không thấy GPU nào.
+    # EMBED_GPU_ID = số thứ tự card (cột "GPU" trong nvidia-smi, ví dụ 1) hoặc mã UUID
+    # ("GPU-xxxx", xem bằng: nvidia-smi -L). Máy một card thì là 0.
+    # Container chỉ thấy đúng card này (bên trong nó luôn tên là CUDA0), không đụng card khác.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${EMBED_GPU_ID:-0}"]
+              capabilities: [gpu]
+    # Dòng lệnh giống bản CPU (giải thích từng tham số ở docker-compose.yml), chỉ khác:
+    #   -ngl EMBED_GPU_LAYERS : số lớp model đặt trên GPU (99 = tất cả – nhanh nhất;
+    #                           số nhỏ hơn = chia một phần, tốn ít VRAM hơn nhưng chậm hơn)
+    #   -t / -tb              : CPU gần như rảnh khi chạy GPU; để số nhỏ là đủ
+    # Phải chép lại cả lệnh vì Docker thay nguyên khối command, không ghép từng tham số.
+    # Không viết chú thích xen vào giữa khối command (sẽ bị hiểu là tham số).
+    command: >
+      -m /models/${EMBED_MODEL_FILE:?Hay dien EMBED_MODEL_FILE trong .env}
+      --host 0.0.0.0 --port 8080
+      --api-key ${EMBED_API_KEY:?Hay dien EMBED_API_KEY trong .env}
+      --embedding --pooling last
+      -ngl ${EMBED_GPU_LAYERS:-99}
+      -c ${EMBED_CONTEXT:-4096} -b ${EMBED_CONTEXT:-4096} -ub ${EMBED_CONTEXT:-4096}
+      -t ${EMBED_THREADS:-8} -tb ${EMBED_THREADS:-8}
