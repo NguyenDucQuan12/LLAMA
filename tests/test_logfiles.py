@@ -1,7 +1,7 @@
 """
 Test: nhật ký theo ngày (logfiles.py) và đọc tài liệu trong tiến trình con (ingest/worker.py).
 
-Tình huống thật (18/12/2026, máy .250): "chatbot ingest" tự thoát không báo lỗi khi tới tệp PDF
+Tình huống thật (18/12/2026, máy nạp): "chatbot ingest" tự thoát không báo lỗi khi tới tệp PDF
 scan đầu tiên – thư viện C (torch/OCR/đọc PDF) làm sập cả tiến trình Python. Giờ phải:
   1. log ghi vào logs\\<ngày>\\<lệnh>.log, qua nửa đêm tự chuyển thư mục;
   2. khi tiến trình sập thật, faulthandler kịp ghi chồng lời gọi vào tệp log;

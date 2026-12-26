@@ -1,7 +1,7 @@
 /* =============================================================================
    create_demo_databases.sql – Tạo HAI CSDL MẪU để thử chatbot hỏi đáp SQL
    =============================================================================
-   Dùng cho máy THỬ NGHIỆM chưa có CSDL nghiệp vụ thật (ví dụ máy remote 250).
+   Dùng cho máy THỬ NGHIỆM chưa có CSDL nghiệp vụ thật (ví dụ máy hỏi đáp mới cài).
    Tạo:
      LabelHistTest     : lịch sử kiểm tra nhãn bằng camera (2 schema, 5 bảng)
      WaveLoggerDB_Test : dữ liệu đo rung máy (10 bảng, 3 view)

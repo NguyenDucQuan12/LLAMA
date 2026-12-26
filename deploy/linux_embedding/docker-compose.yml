@@ -1,25 +1,51 @@
 # =============================================================================
-# docker-compose.yml – Embedding (CHỈ CPU) + Qdrant server cho chatbot
+# docker-compose.yml – Server embedding (mặc định chạy bằng CPU) + Qdrant cho chatbot
 #
-# Chạy trên máy Ubuntu 172.16.34.102 – máy đang chạy Strata (Qwen4) trên GPU.
+# DÙNG TRÊN MÁY NÀO: máy chạy embedding và Qdrant (máy Linux có Docker). Máy này có thể
+# chạy luôn cả Qwen4 (Strata). IP 172.16.34.102 trong tệp này CHỈ LÀ VÍ DỤ, thay bằng IP
+# thật của máy đó (gõ "hostname -I" trên máy Linux để xem).
 #
-#   chatbot-embed  : llama-server + Qwen3-Embedding (tệp GGUF), cổng 8001.
-#                    Image ":server" là bản CHỈ CPU -> không cấp phát VRAM,
-#                    không ảnh hưởng Strata đang dùng gần hết GPU.
-#   chatbot-qdrant : Qdrant server, cổng 6333 (API + trang xem dữ liệu /dashboard).
+# TỆP NÀY LÀM GÌ: mô tả hai container (hai chương trình chạy tách biệt trong Docker):
+#   chatbot-embed  : llama-server + model Qwen3-Embedding (tệp GGUF), cổng 8001.
+#                    Image ":server" chỉ dùng CPU -> không chiếm VRAM, nên chạy chung máy
+#                    với Qwen4 được dù Qwen4 đang dùng gần hết GPU.
+#   chatbot-qdrant : Qdrant, nơi lưu vector, cổng 6333 (API + trang xem dữ liệu /dashboard).
 #
-# Bản GPU (tuỳ chọn, khi máy có card NVIDIA còn trống): docker-compose.gpu.yml
-# ghi đè dịch vụ embed; bật bằng dòng COMPOSE_FILE trong .env (xem .env.example, mục 6).
+# Muốn embedding chạy bằng GPU (nhanh hơn nhiều, khi card còn trống): thêm tệp
+# docker-compose.gpu.yml bằng dòng COMPOSE_FILE trong .env (xem .env.example, mục 6).
 #
-# Cách dùng (chi tiết: docs/HUONG_DAN_EMBEDDING_LINUX.md):
-#   cp .env.example .env && nano .env     # điền khoá, tên tệp model, số luồng CPU
-#   docker compose up -d                  # chạy nền; tự chạy lại khi khởi động máy
-#   docker compose ps                     # trạng thái
-#   docker compose logs -f embed          # nhật ký embedding (Ctrl+C để thoát xem)
-#   docker compose stop                   # dừng (dữ liệu vẫn giữ trong qdrant_storage/)
+# LỆNH HAY DÙNG – đứng trong thư mục chứa tệp này rồi gõ
+# (chi tiết: docs/HUONG_DAN_EMBEDDING_LINUX.md):
 #
-# Tệp này để dòng kiểu Linux (LF) vì chạy trên Ubuntu.
+#   cp .env.example .env
+#       Tạo tệp cấu hình .env của máy này từ bản mẫu. Docker Compose tự đọc .env nằm cạnh
+#       tệp này và thay vào các chỗ ${TÊN_BIẾN} bên dưới. Chỉ làm một lần: chạy lại sẽ ghi
+#       đè .env đã điền.
+#   nano .env
+#       Mở .env để điền khoá, tên tệp model, số luồng CPU. Lưu: Ctrl+O, Enter. Thoát: Ctrl+X.
+#   docker compose up -d
+#       Tạo và chạy hai container. "-d" = chạy nền, đóng Terminal vẫn chạy. Sửa .env hay
+#       tệp này xong cũng gõ lại lệnh này: container nào đổi cấu hình thì được tạo lại.
+#       ("docker compose restart" KHÔNG đọc lại cấu hình mới.)
+#   docker compose ps
+#       Xem hai container có đang chạy không (cột STATUS phải là "Up ...").
+#   docker compose logs -f embed
+#       Xem nhật ký của embedding. "-f" = hiện tiếp dòng mới; Ctrl+C chỉ thoát xem,
+#       không tắt container.
+#   docker compose stop
+#       Dừng cả hai container. Vector vẫn còn trong qdrant_storage/. Chạy lại:
+#       docker compose start.
+#
+# KÝ HIỆU TRONG TỆP:
+#   ${TEN:?thông báo} : lấy biến TEN trong .env; để trống thì Docker dừng và in thông báo
+#   ${TEN:-8}         : lấy biến TEN trong .env; để trống thì dùng giá trị 8
+#   "a:b"             : bên trái là của MÁY LINUX, bên phải là bên TRONG container
+#
+# Tệp này phải giữ dòng kiểu Linux (LF) vì chạy trên Ubuntu.
 # =============================================================================
+
+# Tên nhóm container. Giữ nguyên: đổi tên thì Docker coi là một nhóm khác, tạo container mới
+# và báo trùng tên với container đang có.
 name: chatbot-embed
 
 services:
@@ -29,19 +55,30 @@ services:
   # ---------------------------------------------------------------------------
   embed:
     image: ghcr.io/ggml-org/llama.cpp:server      # bản CPU. Bản GPU: docker-compose.gpu.yml
-    container_name: chatbot-embed
-    restart: unless-stopped                       # tự chạy lại khi lỗi / khởi động máy
+    container_name: chatbot-embed                 # tên cố định để gõ được: docker stats chatbot-embed
+    restart: unless-stopped                       # tự chạy lại khi lỗi / khởi động máy, trừ khi bạn tự stop
     ports:
-      - "8001:8080"                               # máy khác gọi http://172.16.34.102:8001/v1
+      - "8001:8080"                               # máy khác gọi http://<IP máy này>:8001/v1 (ví dụ http://172.16.34.102:8001/v1)
     volumes:
-      - ./models:/models:ro                       # thư mục chứa tệp .gguf (chỉ đọc)
-    cpus: ${EMBED_CPUS:-8}                        # số nhân CPU tối đa container được dùng
-    # Tham số giống server embedding trên Windows (scripts/model_servers/start.py):
-    #   --embedding --pooling last : chế độ embedding của Qwen3-Embedding
-    #   -c / -b / -ub              : độ dài ngữ cảnh và kích thước lô; -ub phải >= độ dài
-    #                                một đoạn vì mỗi đoạn được xử lý trọn trong một lô
-    #   -t / -tb                   : số luồng CPU (embedding chủ yếu dùng -tb)
-    #   -ngl 0                     : không đưa lớp nào lên GPU
+      - ./models:/models:ro                       # cho container thấy thư mục models/ (tệp .gguf); ro = chỉ đọc
+    cpus: ${EMBED_CPUS:-8}                        # số nhân CPU tối đa được dùng, chừa phần còn lại cho Qwen4 và hệ thống
+    # Dòng lệnh chạy bên trong container (giống server embedding trên Windows,
+    # scripts/model_servers/start.py). Ý nghĩa từng phần:
+    #   -m /models/<tệp>    : tệp model cần nạp. Sai tên thì container khởi động rồi chết liên tục.
+    #   --host 0.0.0.0      : nhận kết nối từ ngoài container. Để 127.0.0.1 thì máy khác không
+    #                         gọi được dù đã mở cổng 8001.
+    #   --port 8080         : cổng bên trong container, phải trùng số bên phải ở "ports".
+    #   --api-key           : ai gọi cũng phải gửi đúng khoá này, sai thì bị trả lỗi 401.
+    #   --embedding         : bật chế độ tạo vector (mặc định llama-server là chế độ sinh chữ).
+    #   --pooling last      : lấy vector của token cuối làm vector cả đoạn, đúng cách
+    #                         Qwen3-Embedding được huấn luyện. Đổi kiểu khác thì tìm kiếm sai.
+    #   -ngl 0              : số lớp model đưa lên GPU = 0, tức chạy hoàn toàn bằng CPU.
+    #   -c / -b / -ub       : độ dài ngữ cảnh và kích thước lô (token). Mỗi đoạn được xử lý trọn
+    #                         trong một lô nên -ub phải >= độ dài đoạn dài nhất, nếu không sẽ
+    #                         báo "input is too large to process".
+    #   -t / -tb            : số luồng CPU khi sinh chữ / khi xử lý lô (embedding chủ yếu dùng -tb).
+    # Dấu ">" nối các dòng bên dưới thành MỘT lệnh, nên KHÔNG được viết chú thích xen vào giữa:
+    # dấu # ở đó sẽ bị hiểu là một tham số.
     command: >
       -m /models/${EMBED_MODEL_FILE:?Hay dien EMBED_MODEL_FILE trong .env}
       --host 0.0.0.0 --port 8080
@@ -54,16 +91,22 @@ services:
   # ---------------------------------------------------------------------------
   # Qdrant server: lưu vector + nội dung từng đoạn (payload). Nhiều chương trình
   # dùng chung được (chatbot ingest và chatbot api chạy cùng lúc).
-  # Trang xem dữ liệu: http://172.16.34.102:6333/dashboard
+  # Trang xem dữ liệu: http://<IP máy này>:6333/dashboard
+  #                    (ví dụ http://172.16.34.102:6333/dashboard)
   # ---------------------------------------------------------------------------
   qdrant:
-    image: qdrant/qdrant:latest
+    image: qdrant/qdrant:latest                   # lên bản mới: docker compose pull, rồi docker compose up -d
     container_name: chatbot-qdrant
-    restart: unless-stopped
+    restart: unless-stopped                       # như trên
     ports:
       - "6333:6333"                               # REST API + dashboard
     environment:
+      # Khoá Qdrant. Hai dấu gạch dưới là cách Qdrant đọc cấu hình từ biến môi trường:
+      # QDRANT__SERVICE__API_KEY = mục "service", khoá "api_key". Có khoá thì người không biết
+      # khoá không đọc hay xoá được dữ liệu dù thấy cổng 6333.
       QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:?Hay dien QDRANT_API_KEY trong .env}
     volumes:
-      - ./qdrant_storage:/qdrant/storage          # dữ liệu (sao lưu thư mục này khi đã dừng)
+      # Dữ liệu nằm trên đĩa máy Linux, không nằm trong container: xoá hay tạo lại container
+      # không mất vector.
+      - ./qdrant_storage:/qdrant/storage          # vector + nội dung đoạn (sao lưu thư mục này khi Qdrant đã dừng)
       - ./qdrant_snapshots:/qdrant/snapshots      # bản chụp tạo từ dashboard (tab Snapshots)

@@ -17,7 +17,12 @@
 
  Cách chạy mọi script: đứng trong thư mục chứa tệp này, gõ
      sudo python3 <tên script>.py
+   sudo    = chạy bằng quyền quản trị (root): script phải cài dịch vụ, đọc API key, ghi /opt/ai.
+   python3 = bản Python có sẵn của Ubuntu, không cần cài thêm thư viện.
  Không có tham số dòng lệnh: muốn đổi cách chạy thì sửa biến bên dưới.
+
+ Các script này chạy trên MÁY CHẠY QWEN4 (Linux). Các IP trong tệp (172.16.34.x) CHỈ LÀ VÍ DỤ,
+ thay bằng địa chỉ thật của mạng bạn (gõ "hostname -I" để xem IP của máy đang đứng).
 =============================================================================
 """
 
@@ -25,7 +30,7 @@
 # BƯỚC 1 – NƠI CÀI VÀ USER DỊCH VỤ (thường giữ nguyên)
 # =============================================================================
 # AI_ROOT  : thư mục chạy thật – Strata, mô hình (~22,6 GB), cấu hình, API key, log.
-#            Máy 172.16.34.102 đã cài ở /opt/ai từ trước: GIỮ NGUYÊN để dùng lại
+#            Máy đã cài Strata ở /opt/ai từ trước thì GIỮ NGUYÊN để dùng lại
 #            mô hình, key và cấu hình đang có (không phải tải lại).
 # SVC_USER : user hệ thống chạy Strata (không đăng nhập được, không mật khẩu).
 #            Chạy bằng user riêng để lỗ hổng trong Strata không chạm được tới
@@ -48,14 +53,18 @@ TU_DONG_DONG_Y = False
 # BƯỚC 3 – CHUẨN BỊ UBUNTU (prepare_ubuntu.py, làm MỘT lần cho máy mới)
 # =============================================================================
 # CAI_DOCKER      : True = cài Docker + NVIDIA Container Toolkit. Chỉ cần cho bộ
-#                   giám sát Grafana (tuỳ chọn). Máy .102 ĐÃ CÓ Docker (dùng cho
-#                   embedding của chatbot) nên để False.
+#                   giám sát Grafana (tuỳ chọn). Máy đã có Docker (ví dụ vì cũng chạy
+#                   embedding + Qdrant của chatbot) thì để False.
 # BAT_UFW         : True = bật tường lửa UFW: chặn mọi cổng vào, chỉ mở SSH và
 #                   443 cho UFW_LAN_CIDR. Cổng Strata mở riêng bằng lan_on.py.
 #                   CẨN THẬN: nếu máy đang chạy dịch vụ khác cho mạng (Qdrant 6333,
 #                   embedding 8001 của chatbot...) thì UFW sẽ chặn chúng – phải tự
-#                   "ufw allow" thêm. Không chắc thì để False.
-# UFW_LAN_CIDR    : dải mạng được mở 443 khi BAT_UFW = True.
+#                   mở thêm từng cổng, ví dụ:
+#                     sudo ufw allow from 172.16.34.0/24 to any port 6333 proto tcp
+#                   (cho mọi máy có IP 172.16.34.x kết nối vào cổng 6333).
+#                   Không chắc thì để False.
+# UFW_LAN_CIDR    : dải mạng được mở 443 khi BAT_UFW = True. Cách viết "172.16.34.0/24" =
+#                   mọi địa chỉ bắt đầu bằng 172.16.34. (ví dụ, thay bằng mạng của bạn).
 # BAT_ECC         : True = bật ECC trên card (mất ~1,5 GB VRAM). Không khuyến nghị.
 # GIOI_HAN_CONG_SUAT_W : giới hạn công suất GPU (W), ví dụ 210. 0 = không đặt.
 CAI_DOCKER = False
@@ -88,11 +97,14 @@ TAT_TU_CHAY_KHI_DUNG = False
 # =============================================================================
 # BƯỚC 6 – MỞ CHO MẠNG LAN (lan_on.py) – CẦN cho chatbot chạy ở máy khác
 # =============================================================================
-# Chatbot chạy trên máy Windows (.250 / laptop) gọi Strata qua mạng, nên Strata
-# phải nghe ở địa chỉ LAN chứ không chỉ 127.0.0.1.
-# LAN_CIDR : dải mạng được phép gọi cổng Strata (khi UFW đang bật).
-#   ""                : tự lấy mạng của card mạng chính (máy .102: 172.16.34.0/24).
-#   "172.16.34.250/32": chỉ đúng một máy (máy chạy chatbot) – chặt chẽ nhất.
+# Chatbot chạy trên máy khác (máy hỏi đáp, máy phát triển) gọi Strata qua mạng, nên
+# Strata phải nghe ở địa chỉ LAN chứ không chỉ 127.0.0.1 (127.0.0.1 = chỉ chính máy đó gọi được).
+# LAN_CIDR : dải mạng được phép gọi cổng Strata (chỉ có tác dụng khi UFW đang bật).
+#   ""                : tự lấy mạng của card mạng chính, ví dụ 172.16.34.0/24 = mọi máy
+#                       có IP 172.16.34.x.
+#   "172.16.34.250/32": chỉ đúng một máy ("/32" = một địa chỉ), ở đây điền IP máy hỏi đáp
+#                       – chặt chẽ nhất, mọi máy khác không gọi được.
+# Đổi xong chạy lại: sudo python3 lan_on.py (quy tắc của dải cũ được xoá).
 LAN_CIDR = ""
 
 

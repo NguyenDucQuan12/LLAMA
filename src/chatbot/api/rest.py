@@ -51,6 +51,7 @@ import logging
 from collections.abc import Iterator
 from datetime import datetime
 
+import anyio
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -168,6 +169,29 @@ def _sse(event: str, data: dict) -> str:
     return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False, default=str)}\n\n"
 
 
+class EventStream(StreamingResponse):
+    """
+    StreamingResponse cho SSE, LUÔN đóng generator khi kết thúc – kể cả khi client ngắt giữa chừng
+    (bấm Dừng, đóng app, mất mạng).
+
+    Starlette chỉ thôi đọc chứ không đóng generator. Generator bị bỏ lửng vẫn giữ khoá của cuộc trò
+    chuyện (ConversationService.ask_stream) và kết nối tới LLM, nên câu hỏi kế tiếp trong cùng cuộc
+    trò chuyện sẽ chờ mãi.
+    """
+
+    def __init__(self, events: Iterator[str]):
+        super().__init__(events, media_type="text/event-stream")
+        self._events = events
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            # Tới đây không còn luồng nào đang chạy generator. shield: yêu cầu đã bị huỷ vẫn phải dọn xong.
+            with anyio.CancelScope(shield=True):
+                await anyio.to_thread.run_sync(self._events.close)
+
+
 def _stream(events: Iterator[tuple[str, object]]) -> Iterator[str]:
     """Đổi sự kiện của QAEngine (status / text toàn bộ / done) thành SSE delta."""
     current = ""      # toàn bộ chữ đã gửi cho client, dùng để tính phần mới (delta)
@@ -192,6 +216,10 @@ def _stream(events: Iterator[tuple[str, object]]) -> Iterator[str]:
         else:
             log.exception("Lỗi khi stream câu trả lời")
         yield _sse("error", {"status": getattr(e, "status", 500), "detail": f"{e.__class__.__name__}: {e}"})
+    finally:
+        close = getattr(events, "close", None)     # client ngắt giữa chừng: nhả khoá hội thoại + kết nối LLM ngay
+        if close is not None:
+            close()
 
 
 def _svc():
@@ -269,7 +297,7 @@ def ask(req: AskRequest, _caller: Caller = Who):
     """
     events = engine().run(req.question, req.departments, history=req.history, session="api-v1")
     if req.stream:
-        return StreamingResponse(_stream(events), media_type="text/event-stream")
+        return EventStream(_stream(events))
     ans = None
     for kind, value in events:          # không stream: duyệt hết, lấy kết quả ở sự kiện "done"
         if kind == "done":
@@ -317,7 +345,7 @@ def post_message(conversation_id: str, req: MessageRequest, caller: Caller = Who
     svc.open(conversation_id, owner, for_write=True)
     events = svc.ask_stream(conversation_id, req.question, owner, req.departments)
     if req.stream:
-        return StreamingResponse(_stream(events), media_type="text/event-stream")
+        return EventStream(_stream(events))
     ans = None
     for kind, value in events:
         if kind == "done":

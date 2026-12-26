@@ -7,7 +7,7 @@ Vì sao phải tách tiến trình?
     bộ nhớ, tràn ngăn xếp, hết RAM, xung đột DLL...) nó làm SẬP cả tiến trình Python ngay lập
     tức: không có traceback, try/except không bắt được, cửa sổ lệnh chỉ quay về dấu nhắc.
     Nếu đọc PDF ngay trong tiến trình "chatbot ingest" thì cả lượt nạp chết theo, các tệp sau
-    không được nạp, và không biết vì sao (đúng hiện tượng gặp ngày 18/12/2026 trên máy .250).
+    không được nạp, và không biết vì sao (đúng hiện tượng gặp ngày 18/12/2026 trên máy nạp).
 
     Đọc tệp ở tiến trình con thì:
       - con sập -> tiến trình chính vẫn sống, đọc được MÃ THOÁT của con (ví dụ 0xC0000005 =

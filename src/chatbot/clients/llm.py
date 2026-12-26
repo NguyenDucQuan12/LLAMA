@@ -1,5 +1,5 @@
 """
-clients/llm.py – Gọi Qwen4 (chạy bằng Strata trên máy Ubuntu) để viết câu trả lời.
+clients/llm.py – Gọi Qwen4 (Strata, trên máy chạy Qwen4) để viết câu trả lời.
 
 Strata cung cấp API giống hệt OpenAI ở địa chỉ .../v1, nên ta dùng luôn thư viện
 `openai` chính thức, chỉ đổi base_url và api_key.

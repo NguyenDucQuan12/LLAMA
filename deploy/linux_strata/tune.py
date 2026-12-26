@@ -29,6 +29,11 @@ def main() -> None:
         run(["systemctl", "stop", "strata-watchdog.timer"], check=False)
         run(["systemctl", "stop", "strata.service"])
 
+    #   --preset <tên>      : dò cho đúng mô hình + context chatbot đang dùng
+    #   --tune thorough     : dò kỹ (thử nhiều cách chia expert, chậm nhất nhưng kết quả tốt nhất)
+    #   --access local      : trong lúc dò chỉ nghe 127.0.0.1, máy khác không gọi vào làm sai số đo
+    #   --yes --no-tui      : không hỏi, không mở màn hình tương tác
+    # Dò xong gọi "launch --stop" để tắt bản chạy tạm này, trả GPU cho strata.service.
     log(f'Dò cấu hình thorough cho preset "{preset}" (có thể tới 2 giờ)')
     as_svc([str(STRATA), "launch", "--preset", preset, "--tune", "thorough",
             "--access", "local", "--port", str(sl.port_of(conf)),

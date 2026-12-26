@@ -2,11 +2,12 @@
 =============================================================================
  setup.py – TẢI mọi thứ cần để chạy server embedding + rerank
 =============================================================================
- Chạy MỘT LẦN trên mỗi máy sẽ chạy model (máy local = laptop, hoặc máy
- remote = 172.16.34.250).
+ Chạy MỘT LẦN trên mỗi máy sẽ chạy server embedding và/hoặc rerank. Chỉ tải
+ model của server có "CHAY": True trong config.py, đúng SIZE đã chọn cho server đó.
 
  CÁCH CHẠY
-   1. Mở scripts\\model_servers\\config.py, chọn máy ở BƯỚC 1 (CHON_MAY).
+   1. Mở scripts\\model_servers\\config.py, chọn máy ở BƯỚC 1 (MAY_NAY), kiểm tra
+      khối EMBED / RERANK của máy đó (CHAY, SIZE) ở BƯỚC 2.
    2. Mở PowerShell tại thư mục dự án, chạy bằng Python của môi trường ảo
       (cần thư viện huggingface_hub, torch, transformers đã cài từ requirements.txt):
           .venv\\Scripts\\python scripts\\model_servers\\setup.py
@@ -180,32 +181,34 @@ def download_llama_source() -> None:
 # -----------------------------------------------------------------------------
 # 2 + 3. Model từ Hugging Face
 # -----------------------------------------------------------------------------
-def setup_embedding() -> None:
+def setup_embedding(srv: dict) -> None:
     """Tải tệp GGUF Q8_0 của Qwen3-Embedding-<SIZE> (Qwen phát hành sẵn) vào models\\."""
-    m.step(f"2/3 Qwen3-Embedding-{m.SIZE} (GGUF Q8_0)")
-    if m.EMBED_MODEL.exists():
-        print(f"Đã có models\\{m.EMBED_MODEL.name}")
+    size, model = srv["size"], srv["model"]
+    m.step(f"2/3 Qwen3-Embedding-{size} (GGUF Q8_0)")
+    if model.exists():
+        print(f"Đã có models\\{model.name}")
         return
     from huggingface_hub import hf_hub_download
     # Qwen phát hành sẵn bản GGUF: chỉ tải đúng 1 tệp Q8_0 trong kho
-    hf_hub_download(f"Qwen/Qwen3-Embedding-{m.SIZE}-GGUF", m.EMBED_MODEL.name,
+    hf_hub_download(f"Qwen/Qwen3-Embedding-{size}-GGUF", model.name,
                     local_dir=str(m.MODELS))
     # hf_hub_download để lại thư mục ghi chú tải models\.cache\ -> không cần nữa
     shutil.rmtree(m.MODELS / ".cache", ignore_errors=True)
 
 
-def setup_reranker() -> None:
+def setup_reranker(srv: dict) -> None:
     """Tải Qwen3-Reranker-<SIZE> bản gốc (Hugging Face) rồi chuyển sang GGUF Q8_0 bằng llama.cpp."""
-    m.step(f"3/3 Qwen3-Reranker-{m.SIZE} (tải bản gốc rồi chuyển sang GGUF Q8_0)")
-    if m.RERANK_MODEL.exists():
-        print(f"Đã có models\\{m.RERANK_MODEL.name}")
+    size, model = srv["size"], srv["model"]
+    m.step(f"3/3 Qwen3-Reranker-{size} (tải bản gốc rồi chuyển sang GGUF Q8_0)")
+    if model.exists():
+        print(f"Đã có models\\{model.name}")
         return
     from huggingface_hub import snapshot_download
 
     # Tên thư mục PHẢI chứa "Qwen3-Reranker": công cụ chuyển đổi dựa vào đó để
     # biết đây là reranker và tạo phần chấm điểm yes/no.
-    hf_dir = m.MODELS / "hf" / f"Qwen3-Reranker-{m.SIZE}"
-    snapshot_download(f"Qwen/Qwen3-Reranker-{m.SIZE}", local_dir=str(hf_dir))
+    hf_dir = m.MODELS / "hf" / f"Qwen3-Reranker-{size}"
+    snapshot_download(f"Qwen/Qwen3-Reranker-{size}", local_dir=str(hf_dir))
 
     # Công cụ chuyển đổi nằm trong mã nguồn llama.cpp -> tải khi cần
     download_llama_source()
@@ -218,13 +221,13 @@ def setup_reranker() -> None:
 
     # Ghi ra tệp tạm, chuyển xong mới đổi tên -> lỗi giữa chừng không để lại tệp hỏng.
     # convert_hf_to_gguf.py tự dùng thư mục gguf-py đi kèm mã nguồn (đúng phiên bản).
-    tmp_out = m.RERANK_MODEL.with_name(m.RERANK_MODEL.stem + ".part.gguf")
+    tmp_out = model.with_name(model.stem + ".part.gguf")
     r = subprocess.run([sys.executable, str(m.LLAMA_SRC / "convert_hf_to_gguf.py"),
                         str(hf_dir), "--outfile", str(tmp_out), "--outtype", "q8_0"])
     if r.returncode != 0:
         tmp_out.unlink(missing_ok=True)
         m.fail("Chuyển đổi reranker sang GGUF thất bại (xem thông báo phía trên).")
-    tmp_out.replace(m.RERANK_MODEL)
+    tmp_out.replace(model)
 
     # Chuyển xong: bản gốc reranker và mã nguồn llama.cpp không còn cần -> xoá cho nhẹ ổ đĩa
     # (lần sau cần chuyển cỡ model khác thì script tự tải lại).
@@ -244,15 +247,16 @@ def main() -> None:
     m.MODELS.mkdir(parents=True, exist_ok=True)
 
     setup_llama()
-    # Chỉ tải model của server được chọn ở khoá 11 "CHAY_SERVER"
-    if "embed" in m.RUN_NAMES:
-        setup_embedding()
+    # Chỉ tải model của server có "CHAY": True (mỗi server đúng SIZE của nó)
+    embed, rerank = m.ALL_SERVERS
+    if embed["run"]:
+        setup_embedding(embed)
     else:
-        m.step(f'2/3 Bỏ qua model embedding (CHAY_SERVER = "{m.C["CHAY_SERVER"]}")')
-    if "rerank" in m.RUN_NAMES:
-        setup_reranker()
+        m.step('2/3 Bỏ qua model embedding ("CHAY": False trong khối EMBED)')
+    if rerank["run"]:
+        setup_reranker(rerank)
     else:
-        m.step(f'3/3 Bỏ qua model rerank (CHAY_SERVER = "{m.C["CHAY_SERVER"]}")')
+        m.step('3/3 Bỏ qua model rerank ("CHAY": False trong khối RERANK)')
 
     m.step("Xong. Các tệp model:")
     for f in sorted(m.MODELS.glob("*.gguf")):

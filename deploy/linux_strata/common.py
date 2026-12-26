@@ -139,6 +139,7 @@ def systemctl(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 
 
 def is_active(unit: str = "strata.service") -> bool:
+    """Dịch vụ có đang chạy không. "systemctl is-active --quiet" không in gì, chỉ trả mã 0 = đang chạy."""
     return subprocess.run(["systemctl", "is-active", "--quiet", unit]).returncode == 0
 
 
@@ -239,8 +240,11 @@ def ensure_user_and_dirs() -> None:
         pwd.getpwnam(SVC_USER)
     except KeyError:
         log(f"Tạo user dịch vụ {SVC_USER} (home {AI_ROOT})")
+        #   -r : user hệ thống (không hiện ở màn hình đăng nhập) · -m -d /opt/ai : tạo thư mục nhà ở đó
+        #   -s /usr/sbin/nologin : không đăng nhập được -> lộ dịch vụ cũng không có cửa vào máy
         run(["useradd", "-r", "-m", "-d", str(AI_ROOT), "-s", "/usr/sbin/nologin", SVC_USER])
-    # Cho user dịch vụ dùng GPU (nhóm video/render trên Ubuntu)
+    # Cho user dịch vụ dùng GPU: Ubuntu chỉ cho nhóm video/render mở thiết bị GPU
+    # (usermod -aG <nhóm> <user> = thêm vào nhóm, giữ nguyên các nhóm đang có)
     for group in ("video", "render"):
         try:
             grp.getgrnam(group)
@@ -249,6 +253,7 @@ def ensure_user_and_dirs() -> None:
         run(["usermod", "-aG", group, SVC_USER], check=False)
     for sub in ("models", "logs/bench", "config", "backup", "bin", "monitoring"):
         (AI_ROOT / sub).mkdir(parents=True, exist_ok=True)
+    # chown -R = giao cả thư mục cho user dịch vụ, vì các thư mục trên vừa được root tạo
     run(["chown", "-R", f"{SVC_USER}:{SVC_USER}", str(AI_ROOT)])
     os.chmod(AI_ROOT, 0o750)              # người khác trên máy không xem được
     os.chmod(AI_ROOT / "config", 0o700)   # chỉ aisvc (và root) vào được thư mục key
@@ -280,6 +285,9 @@ def gpu_report() -> None:
     """In GPU, driver, VRAM đang dùng; cảnh báo nếu VRAM đã bị chiếm (desktop...)."""
     if not have("nvidia-smi"):
         die("Không tìm thấy nvidia-smi. Cài driver NVIDIA (>= 580) trước.")
+    # --query-gpu=...  : chỉ hỏi đúng các cột cần (bản driver, tên card, VRAM tổng / đang dùng)
+    # --format=csv,... : in một dòng cách nhau dấu phẩy, bỏ tiêu đề (noheader) và đơn vị (nounits)
+    #                    để script đọc được
     out = run(["nvidia-smi", "--query-gpu=driver_version,name,memory.total,memory.used",
                "--format=csv,noheader,nounits"], capture=True).stdout.splitlines()[0]
     drv, name, total, used = [x.strip() for x in out.split(",")]
@@ -330,7 +338,9 @@ def ensure_exporter_venv() -> None:
         run(["apt-get", "install", "-y", "python3-venv"])
     if not VENV_PY.exists():
         log(f"Tạo venv {AI_ROOT / 'venv'}")
+        # python3 -m venv <thư mục> = tạo bản Python riêng: Ubuntu không cho pip cài vào Python chung
         as_svc(["python3", "-m", "venv", str(AI_ROOT / "venv")])
+    # --quiet = in ít; --upgrade pip = cập nhật chính pip; -r <tệp> = cài mọi thư viện ghi trong tệp
     as_svc([str(VENV_PY), "-m", "pip", "install", "--quiet", "--upgrade", "pip"])
     as_svc([str(VENV_PY), "-m", "pip", "install", "--quiet", "-r",
             str(BIN_DIR / "exporter-requirements.txt")])
@@ -351,6 +361,8 @@ def update_monitoring(key: str | None = None) -> None:
         port = sl.port_of(sl.read_conf())
         prom.write_text(re.sub(r"127\.0\.0\.1:\d+/metrics", f"127.0.0.1:{port}/metrics",
                                prom.read_text(encoding="utf-8")), encoding="utf-8")
+    # Hai container này chỉ đọc cấu hình lúc khởi động -> khởi động lại để nhận key / cổng mới
+    # (-f <tệp> = dùng tệp compose này thay cho tên mặc định docker-compose.yml)
     run(["docker", "compose", "-f", "docker-compose.linux.yml", "restart", "json-exporter",
          "prometheus"], check=False, capture=True, cwd=str(MONITORING))
     ok("Đã cập nhật key / cổng cho bộ giám sát (json_exporter, Prometheus)")
@@ -426,6 +438,7 @@ def health_report() -> int:
 
 def do_start() -> None:
     """Bật strata.service + watchdog, đặt tự chạy khi bật máy, rồi kiểm tra sức khoẻ."""
+    # enable = tự chạy khi bật máy (chưa chạy ngay); lệnh "start" phía dưới mới chạy
     systemctl("enable", "strata.service", "strata-watchdog.timer", check=False)
     log("Khởi động strata.service (lần đầu có thể lâu: nạp mô hình vào RAM/VRAM, tối đa 30 phút)…")
     log("Theo dõi ở terminal khác:  journalctl -u strata.service -f")
@@ -436,6 +449,7 @@ def do_start() -> None:
         for k in ("STRATA_PRESET", "STRATA_PORT", "STRATA_MTP", "STRATA_CONTEXT", "STRATA_MODEL_PATH"):
             print(f'  {k}="{conf.get(k, "")}"', file=sys.stderr)
         warn("Log của lần khởi động này:")
+        # --since <giờ> = chỉ lấy log từ lúc bắt đầu lần chạy này; -o cat = chỉ in nội dung, bỏ ngày giờ
         subprocess.run(["journalctl", "-u", "strata.service", "--since", since, "--no-pager",
                         "-o", "cat"], stdout=sys.stderr)
         die("Xem bảng xử lý lỗi trong docs/HUONG_DAN_STRATA_LINUX.md (mục 'Xử lý lỗi').")

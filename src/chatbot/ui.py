@@ -316,7 +316,7 @@ def build_app() -> gr.Blocks:
                     depts = gr.CheckboxGroup(departments, label="Chỉ tìm trong (bỏ trống = tất cả)")
                     sources = gr.Markdown(SOURCES_PLACEHOLDER, label="Nguồn")
                     gr.Markdown(f"<small>Model: {settings.llm_model} · Embedding: {settings.embed_model} "
-                                f"({settings.embed_target}) · Rerank: "
+                                f"({settings.where(settings.embed_url)}) · Rerank: "
                                 f"{settings.rerank_model if settings.rerank_enabled else 'tắt'} · Nhớ "
                                 f"{settings.memory_max_turns} lượt · SQL: "
                                 f"{', '.join(settings.sql_database_list) if settings.sql_enabled else 'tắt'}</small>")

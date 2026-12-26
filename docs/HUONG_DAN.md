@@ -5,9 +5,36 @@ Tài liệu này hướng dẫn **từ đầu đến cuối**: cài đặt trên
 Mọi lệnh gõ trong **PowerShell**, mở tại thư mục dự án:
 
 ```powershell
+# Vào thư mục dự án (thay bằng thư mục trên máy bạn). Đường dẫn có dấu cách nên phải đặt trong ""
 cd "D:\8. Project\AI_chatbot"
 .\.venv\Scripts\Activate.ps1        # kích hoạt môi trường ảo (khi đã cài ở mục 2)
 ```
+
+---
+
+## Quy ước tên máy và địa chỉ
+
+Tài liệu gọi máy theo **việc máy đó đang làm**, không gọi theo số IP. Lý do: một máy có thể làm nhiều việc, và một việc có thể chuyển sang máy khác. Khi chuyển, cách làm vẫn y nguyên, chỉ địa chỉ thay đổi.
+
+| Tên trong tài liệu | Máy này đang làm gì | Địa chỉ ví dụ |
+| --- | --- | --- |
+| **Máy chạy chatbot** | Cài chương trình chatbot. Khi cần phân biệt thì gọi rõ hai việc dưới đây; nên để một máy làm cả hai | `172.16.34.250` |
+| – **Máy hỏi đáp** | Chạy `chatbot api` hoặc `chatbot ui`: nhận câu hỏi, tìm tài liệu, trả lời | `172.16.34.250` |
+| – **Máy nạp** | Chạy `chatbot ingest`: đọc tệp trong `Documents`, OCR, chia đoạn | `172.16.34.250` |
+| **Máy chạy rerank** | Server chấm lại các đoạn tìm được, cổng 8002 | `172.16.34.250` |
+| **Máy chạy embedding** | Server biến chữ thành vector, cổng 8001 | `172.16.34.102` |
+| **Máy chạy Qdrant** | Kho lưu vector và nội dung các đoạn, cổng 6333 | `172.16.34.102` |
+| **Máy chạy Qwen4** | Model viết câu trả lời (chạy bằng Strata), cổng 8068 | `172.16.34.102` |
+| **Máy phát triển** | Laptop dùng để viết code và thử nghiệm | `127.0.0.1` (gọi ngay trên máy đó) |
+| **SQL Server của app desktop** | Chứa tài khoản và phiên đăng nhập của app desktop | `172.16.33.123` |
+
+Nhiều dòng có cùng địa chỉ nghĩa là **một máy đang làm nhiều việc**. Trong ví dụ này, một máy Linux chạy embedding, Qdrant và Qwen4; một máy Windows vừa hỏi đáp, vừa nạp, vừa rerank.
+
+> **Các địa chỉ `172.16.34.102`, `172.16.34.250`, `172.16.33.123` chỉ là ví dụ.** Khi làm theo, thay bằng IP thật của máy đang làm việc đó. Xem IP của một máy: Windows gõ `ipconfig` (dòng `IPv4 Address`), Linux gõ `hostname -I`.
+>
+> Thư mục dự án `D:\8. Project\AI_chatbot` và tài khoản Linux `quan` cũng là ví dụ: thay bằng thư mục, tài khoản trên máy của bạn.
+
+Chỗ ghi `<IP máy ...>` là chỗ phải tự điền: bỏ cả hai dấu `<` `>`, ví dụ `http://<IP máy chạy Qwen4>:8068` thành `http://172.16.34.102:8068`.
 
 ---
 
@@ -45,24 +72,53 @@ cd "D:\8. Project\AI_chatbot"
 
 | Thành phần | Chạy ở đâu | Vai trò |
 | --- | --- | --- |
-| Qwen4-35B-A3B qua **Strata** | Máy Ubuntu `172.16.34.102:8068` (cài/vận hành: [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md)) | Viết câu trả lời, viết lại câu hỏi, tự gọi công cụ |
-| **Qwen3-Embedding** (llama-server, cổng 8001) | Máy **local** hoặc máy **remote** | Biến văn bản thành vector để tìm theo nghĩa |
-| **Qwen3-Reranker** (llama-server, cổng 8002) | Cùng máy với embedding | Chấm lại mức liên quan, giữ đoạn tốt nhất |
-| **Qdrant** | Trong chatbot (tệp ở `data/qdrant`) hoặc Qdrant server | Lưu vector và tìm kiếm |
+| Qwen4-35B-A3B qua **Strata** | **Máy chạy Qwen4** (Ubuntu, cổng 8068; cài/vận hành: [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md)) | Viết câu trả lời, viết lại câu hỏi, tự gọi công cụ |
+| **Qwen3-Embedding** (llama-server, cổng 8001) | **Máy chạy embedding** – máy nào cũng được: chính máy chatbot, máy Windows khác, hoặc máy Linux (Docker, CPU hoặc GPU) | Biến văn bản thành vector để tìm theo nghĩa |
+| **Qwen3-Reranker** (llama-server, cổng 8002) | **Máy chạy rerank** – máy nào cũng được, **độc lập** với embedding | Chấm lại mức liên quan, giữ đoạn tốt nhất |
+| **Qdrant** | Trong chatbot (tệp ở `data/qdrant`), hoặc Qdrant server trên **máy chạy Qdrant** | Lưu vector và tìm kiếm |
 | **SQL Server** `.\SQLEXPRESS` | Máy chạy chatbot | CSDL nghiệp vụ (đọc bằng login `chatbot_reader`) + CSDL `Chatbot` lưu hội thoại (login `chatbot_app`) |
-| SQL Server của app desktop | `172.16.33.123`, CSDL `LabelInspection` | Bảng `AuthSessions` để biết người dùng app là ai |
+| SQL Server của app desktop | Máy chủ SQL của công ty (ví dụ `172.16.33.123`), CSDL `LabelInspection` | Bảng `AuthSessions` để biết người dùng app là ai |
 | **chatbot** (mã nguồn này) | Máy chạy chatbot | Nạp tài liệu, tìm kiếm, agent SQL, bộ nhớ, giao diện web, API |
 
-**Thuật ngữ máy** dùng xuyên suốt dự án:
+#### Địa chỉ dịch vụ: "cùng máy" hay "máy khác"
 
-| Tên | Máy | Dùng ở đâu |
-| --- | --- | --- |
-| `local` | Máy chạy chatbot (ví dụ là laptop RTX 2050 4 GB) | `EMBED_TARGET=local` trong `.env`; `CHON_MAY = "local"` trong `scripts\model_servers\config.py` |
-| `remote` | Máy để bàn `172.16.34.250` (RTX 3060 12GB VRAM) | `EMBED_TARGET=remote`; `CHON_MAY = "remote"` |
+Mọi thành phần chatbot gọi tới (Qwen4, embedding, rerank, Qdrant, SQL Server) đều là một **server có địa chỉ riêng**. Mỗi server được cấu hình **độc lập**, theo ba câu hỏi:
 
-Nếu máy chạy `chatbot` cũng là `remote` thì `local` với `remote` là 1. Sự khác nhau giữa `local` và `remote` là như sau:  
-- `local`: Thường là máy cá nhân, nó sẽ yếu, các model trong cùng 1 máy local sẽ là gọi nhau thông qua địa chỉ `127.0.0.1: port`, ta cấu hình địa chỉ là `127.0.0.1` để chỉ lắng nghe nội bộ với nhau  
-- `remote`: Thường là máy tính cấu hình mạnh, model chạy trên máy này cùng dải mạng với model khác, các model gọi nhau thông qua ip riêng, và ta phải cấu hình địa chỉ `0.0.0.0` để các máy khác có thể gọi tới nó
+| # | Câu hỏi | Quyết định | Sửa ở đâu |
+| --- | --- | --- | --- |
+| 1 | Server chạy ở **máy nào**? | **Địa chỉ chatbot gọi**. Cùng máy với chatbot thì `http://127.0.0.1:<cổng>`; máy khác thì `http://<IP máy đó>:<cổng>` | `.env` của **máy chạy chatbot**: `EMBED_URL`, `RERANK_URL`, `LLM_BASE_URL`, `QDRANT_URL` |
+| 2 | **Ai** được gọi server? | **Địa chỉ server nghe**. Chỉ chương trình trên chính máy đó thì `127.0.0.1` (máy khác bị từ chối, an toàn nhất); có máy khác gọi tới thì `0.0.0.0` (mọi card mạng) và mở tường lửa | Trên **máy chạy server**. Embedding/rerank: `CHO_MAY_KHAC_GOI` trong `scripts\model_servers\config.py` |
+| 3 | Model **cỡ nào**? | Độ chính xác và VRAM. Chọn theo GPU của máy chạy server | Máy chạy server (`SIZE`) **và** tên model trong `.env` (`EMBED_MODEL`, `RERANK_MODEL`) phải ghi giống nhau |
+
+Ba câu trả lời không ràng buộc nhau:
+
+- **Máy mạnh hay yếu không quyết định địa chỉ.** Một máy mạnh tự chạy cả chatbot lẫn hai server thì vẫn gọi qua `127.0.0.1`, chỉ chọn `SIZE` lớn hơn.
+- **Hai server tách rời được.** Embedding ở máy A, rerank ở máy B là bình thường. Chuyển một server sang máy khác thì **chỉ sửa địa chỉ của đúng server đó**.
+- **Một server có thể phục vụ cả máy nó lẫn máy khác.** Ví dụ máy chạy rerank nghe `0.0.0.0`: chatbot trên chính máy đó gọi `127.0.0.1:8002`, chatbot ở máy khác gọi `<IP máy chạy rerank>:8002` (ví dụ `172.16.34.250:8002`).
+
+Cách bố trí đang dùng (địa chỉ trong ngoặc chỉ là ví dụ):
+
+```
+ MÁY HỎI ĐÁP + MÁY NẠP + MÁY CHẠY RERANK          MÁY CHẠY QWEN4 + EMBEDDING + QDRANT
+ (Windows, ví dụ 172.16.34.250)                   (Linux, ví dụ 172.16.34.102)
+ ┌──────────────────────────────────┐            ┌─────────────────────────────────┐
+ │ chatbot api / chatbot ingest     │            │                                 │
+ │  LLM_BASE_URL ───────────────────┼── :8068 ──►│ Qwen4 (Strata)                  │
+ │  EMBED_URL    ───────────────────┼── :8001 ──►│ embedding 4B (Docker)           │
+ │  QDRANT_URL   ───────────────────┼── :6333 ──►│ Qdrant server (Docker)          │
+ │  RERANK_URL ─► 127.0.0.1:8002    │            │ (các server đều nghe 0.0.0.0)   │
+ │ rerank 4B (cùng máy, GPU)        │            └─────────────────────────────────┘
+ └──────────────────────────────────┘
+ MÁY PHÁT TRIỂN (laptop): chatbot thử nghiệm + rerank 0.6B tại chỗ (127.0.0.1:8002);
+ Qwen4, embedding, Qdrant cũng gọi sang máy Linux như trên.
+```
+
+Vì sao chia như vậy:
+
+- **Qwen4 cần GPU lớn nhất** (24 GB) nên nằm ở máy Linux và chiếm gần hết card của máy đó.
+- **Rerank cần GPU nhỏ hơn** (bản 4B khoảng 5 GB) nên dùng luôn card của máy hỏi đáp, đỡ một lượt gọi qua mạng.
+- **Qdrant cần RAM và phải luôn bật** vì cả nạp lẫn hỏi đáp đều dùng, nên đặt ở máy Linux.
+- **Embedding chạy cùng máy Linux**: bằng CPU khi Qwen4 đang bật (GPU không còn chỗ), bằng GPU được khi Qwen4 tạm tắt ([HUONG_DAN_EMBEDDING_LINUX.md, mục 1.1](HUONG_DAN_EMBEDDING_LINUX.md#11-vì-sao-làm-như-vậy)).
 
 ### 1.3. Luồng xử lý
 
@@ -102,7 +158,7 @@ AI_chatbot/
 ├─ eval/                    questions.yaml (bộ câu hỏi), conversations.yaml (hội thoại nhiều lượt)
 ├─ scripts/
 │  ├─ model_servers/        server embedding + rerank (llama-server)
-│  │  ├─ config.py          ← TỆP DUY NHẤT CẦN SỬA: chọn máy local/remote, cỡ model, cổng
+│  │  ├─ config.py          ← TỆP DUY NHẤT CẦN SỬA: MAY_NAY, server nào chạy, cỡ, cổng, ai được gọi
 │  │  ├─ setup.py           tải llama-server.exe + model (một lần mỗi máy)
 │  │  ├─ start.py           chạy nền server embedding và/hoặc rerank (mỗi lần bật máy)
 │  │  ├─ stop.py            tắt các server đang chạy
@@ -117,11 +173,11 @@ AI_chatbot/
 │  │  └─ remove_demo_data.sql  xoá dữ liệu demo
 │  └─ examples/
 │     └─ call_api.py        ví dụ đầy đủ gọi REST API bằng Python (mục 4.6)
-├─ deploy/linux_embedding/  chạy trên máy Ubuntu (Docker): embedding chỉ CPU + Qdrant server (mục 6.7)
+├─ deploy/linux_embedding/  chép sang máy chạy embedding + Qdrant (Linux, Docker; CPU hoặc GPU) (mục 6.7)
 │  ├─ docker-compose.yml    hai container chatbot-embed (cổng 8001), chatbot-qdrant (cổng 6333)
 │  ├─ .env.example          khoá, tệp model, số luồng CPU
 │  └─ bench_embed.py        đo tốc độ embedding, ước tính thời gian nạp
-├─ deploy/linux_strata/    chạy trên máy Ubuntu: Qwen4 bằng Strata + systemd, script Python (mục 6.11)
+├─ deploy/linux_strata/    chép sang máy chạy Qwen4 (Ubuntu): Strata + systemd, script Python (mục 6.11)
 │  ├─ config.py            ← tệp cần sửa của bộ script (cài ở đâu, LAN, benchmark...)
 │  ├─ install.py, start.py, stop.py, health.py, lan_on.py, key_show.py, chatbot_env.py ...
 │  ├─ bin/                 script chạy dưới systemd (chép sang /opt/ai/bin)
@@ -140,14 +196,14 @@ AI_chatbot/
 
 ## 2. Cài đặt từ đầu
 
-Làm **đúng thứ tự** các bước dưới đây. Bước nào ghi "máy remote" thì làm trên máy `172.16.34.250` (đăng nhập Remote Desktop), còn lại làm trên máy chạy chatbot.
+Làm **đúng thứ tự** các bước dưới đây trên **máy chạy chatbot**. Riêng Bước 4 làm trên **máy chạy server embedding/rerank** (có thể là chính máy chatbot, hoặc một máy Windows khác – đăng nhập vào máy đó bằng Remote Desktop).
 
 ### Bước 1 – Chuẩn bị
 
 - Windows 10/11, **Python 3.13** (kiểm tra: `py -0p` có dòng `-V:3.13`). Không dùng 3.14: torch/Docling chưa chắc có bản cho 3.14.
 - **ODBC Driver 18 for SQL Server** và **SQL Server** (Express là đủ) + **SSMS** để chạy script SQL.
-- Mở trình duyệt vào `http://172.16.34.102:8068/health` (địa chỉ của Qwen4 đang chạy) thấy `"status": "ok"` (Strata đang chạy). Chưa có Strata: cài theo [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md), cuối cùng `sudo python3 chatbot_env.py` in sẵn `LLM_BASE_URL`, `LLM_MODEL`, `API_KEY` cho `.env`.
-- Ổ đĩa trống ~10 GB (thư viện ~5 GB, model bản 0.6B (Dành cho máy local yếu) ~1,2 GB, dữ liệu). Máy remote dùng model 4B (Dành cho máy remote cấu hình mạnh) cần thêm ~13 GB lúc tải.
+- Mở trình duyệt vào `http://<IP máy chạy Qwen4>:8068/health` (ví dụ `http://172.16.34.102:8068/health`) thấy `"status": "ok"` là Strata đang chạy. Chưa có Strata: cài theo [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md), cuối cùng `sudo python3 chatbot_env.py` in sẵn `LLM_BASE_URL`, `LLM_MODEL`, `API_KEY` cho `.env`.
+- Ổ đĩa trống ~10 GB (thư viện ~5 GB, model bản 0.6B ~1,2 GB, dữ liệu). Máy chạy server cỡ 4B (GPU từ ~8 GB VRAM) cần thêm ~13 GB lúc tải. Cỡ model chọn theo GPU của máy chạy server, không liên quan máy đó ở đâu.
 - Chép thư mục dự án sang máy muốn chạy. Không cần chép `.venv`, `data`, `logs`, `models`, `tools` (tạo/tải lại được).
 
 ### Bước 2 – Môi trường ảo và thư viện
@@ -166,6 +222,7 @@ py -3.13 -m venv .venv --prompt chatbot             # 1. tạo môi trường �
 Kích hoạt môi trường ảo (mỗi lần mở PowerShell mới) để gõ được `chatbot`:
 
 ```powershell
+# Chuyển cửa sổ này sang dùng Python riêng của dự án (.venv). Chỉ có tác dụng trong cửa sổ đang mở
 .\.venv\Scripts\Activate.ps1
 # Báo "running scripts is disabled": chạy MỘT lần lệnh sau rồi thử lại
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
@@ -176,7 +233,9 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ### Bước 3 – Tệp cấu hình `.env`
 
 ```powershell
+# Tạo .env từ tệp mẫu. Chương trình chỉ đọc .env; tệp mẫu giữ lại để tra cứu
 copy .env.example .env
+# Mở để điền giá trị của máy này
 notepad .env
 ```
 
@@ -186,138 +245,174 @@ Mỗi dòng trong `.env.example` có giải thích. Các nhóm xếp theo thứ 
 | --- | --- |
 | `API_KEY` | Khoá API của Strata |
 | `EMBED_API_KEY` | Một chuỗi ngẫu nhiên tự đặt (khoá của hai server embedding/rerank). Mọi máy dùng cùng một chuỗi |
-| `EMBED_TARGET` | `local` hoặc `remote` (bước 4) |
+| `EMBED_URL`, `EMBED_MODEL` | Địa chỉ + tên model của server embedding: `127.0.0.1` nếu chạy cùng máy chatbot, IP nếu máy khác (Bước 4.4) |
+| `RERANK_URL`, `RERANK_MODEL` | Tương tự cho server rerank, chọn **riêng** với embedding |
 
 Các nhóm SQL (6, 7) và API (10) điền ở các bước sau. Sửa `.env` xong phải khởi động lại chatbot mới có hiệu lực.
 
 ### Bước 4 – Server embedding và rerank
 
-Đây là 2 model dùng để `vector hóa` câu hỏi và phân loại ra `top k` câu trả lời tốt nhất. Hai model của Qwen khá nặng nên sẽ có 2 lựa chọn chạy, với máy local có cấu hình nhỏ và máy remote có cấu hình tốt  
-- Máy local ở đây chỉ laptop có cấu hình RTX 2050 4G VRAM hơi yếu  
-- Máy remote ở đây chỉ máy tính có cấu hình RTX 3060 12G VRAM mạnh hơn  
+Hai model của Qwen dùng để tìm tài liệu:
 
-Hai server dùng `llama-server` của llama.cpp, có API kiểu OpenAI. Chọn **một** trong hai cách:
+| Server | Việc | Dùng khi | Ai gọi |
+| --- | --- | --- | --- |
+| **Embedding** (cổng 8001) | Biến văn bản thành vector để tìm theo nghĩa | **Nạp** tài liệu (từng đoạn) **và** lúc **hỏi** (câu hỏi) | `chatbot ingest`, `chatbot ui` / `api` |
+| **Rerank** (cổng 8002) | Chấm lại ~40 đoạn tìm được, giữ `RERANK_TOP_N` đoạn tốt nhất | **Chỉ lúc hỏi** | `chatbot ui` / `api`. `chatbot ingest` **không** dùng rerank |
 
-| | Cách A: chạy 2 model trên `local` | Cách B: chạy 2 model trên `remote` (172.16.34.250) |
+Cả hai chạy bằng `llama-server` (llama.cpp), có API kiểu OpenAI. Đọc trước mục 1.2, phần "Địa chỉ dịch vụ": **mỗi server trả lời riêng ba câu hỏi** máy nào, ai được gọi, cỡ nào.
+
+#### 4.1. Chọn cách bố trí
+
+| Cách bố trí | Máy chạy server: `scripts\model_servers\config.py` | Máy chạy chatbot: `.env` |
 | --- | --- | --- |
-| GPU | RTX 2050, 4 GB | Mạnh hơn |
-| Model | 0.6B (mỗi model ~0,6 GB) | 4B (mỗi model ~4,3 GB) |
-| Ưu điểm | Không phụ thuộc máy khác | Chính xác, nhanh hơn; không bị ngủ khi gập nắp |
-| `.env` của máy chạy chatbot | `EMBED_TARGET=local (máy chạy embeding và chatbot là 1)` | `EMBED_TARGET=remote (model ebeding và rerank nằm trên máy khác chạy chatbot)` |
+| **A. Một máy làm hết** (chatbot + 2 server, máy mạnh hay yếu đều vậy) | EMBED `CHAY: True`, RERANK `CHAY: True`; `CHO_MAY_KHAC_GOI: False`; `SIZE` theo GPU | `EMBED_URL=http://127.0.0.1:8001/v1`, `RERANK_URL=http://127.0.0.1:8002/v1` |
+| **B. Hai server ở máy khác** (chatbot ở máy yếu, server ở máy mạnh) | Máy server: cả hai `CHAY: True`, `CHO_MAY_KHAC_GOI: True`, mở tường lửa. Máy chatbot: **không** chạy `start.py` | `EMBED_URL=http://<IP máy server>:8001/v1`, `RERANK_URL=http://<IP máy server>:8002/v1` |
+| **C. Trộn** (**đang dùng**: embedding ở máy Linux, rerank cùng máy chatbot) | Máy chatbot: EMBED `CHAY: False`, RERANK `CHAY: True`, `CHO_MAY_KHAC_GOI: False` | `EMBED_URL=http://<IP máy chạy embedding>:8001/v1`, `RERANK_URL=http://127.0.0.1:8002/v1` |
+| **D. Máy server cũng chạy chatbot, đồng thời phục vụ máy khác** | `CHO_MAY_KHAC_GOI: True` | Trên chính máy đó: `127.0.0.1`. Trên máy khác: IP máy đó |
 
-Chọn tham số `local` khi máy chạy `chatbot` và máy chạy 2 model `embeding` và `rerank` là cùng 1 máy, khi đó chatbot gọi 2 model thông qua địa chỉ `127.0.0.1`, còn nếu 2 model `embeding` và `rerank` chạy trên máy khác thì chọn `remote` khi đó 2 model này sẽ được mở địa chỉ (0.0.0.0) để các máy khác có thể gọi tới nó.  
-Sửa mọi tham số cấu hình nằm trong `scripts\model_servers\config.py`:
+Tên model trong `.env` luôn ghi đúng cỡ đang chạy: `EMBED_MODEL=Qwen3-Embedding-<SIZE>`, `RERANK_MODEL=Qwen3-Reranker-<SIZE>`. `start.py` in sẵn các dòng `.env` đúng cho cấu hình của máy (bước 4.3).
+
+#### 4.2. Cấu hình máy chạy server: `scripts\model_servers\config.py`
+
+Mỗi khối trong `CAU_HINH_MAY` là **một máy thật**. Chép dự án sang máy khác thì chỉ đổi `MAY_NAY`. Tệp có sẵn hai khối:
+
+| Tên khối | Dành cho |
+| --- | --- |
+| `"laptop"` | Máy phát triển (GPU 4 GB): chỉ chạy rerank 0.6B cho chính nó |
+| `"may_250"` | Máy hỏi đáp kiêm máy chạy rerank (GPU 12 GB): chạy rerank 4B |
+
+Tên khối chỉ là **nhãn để chọn**, không phải địa chỉ: máy có IP khác vẫn dùng được khối `"may_250"`. Muốn đặt tên khác thì đổi ở cả tên khối lẫn `MAY_NAY`.
 
 | Bước trong `config.py` | Biến | Giá trị |
 | --- | --- | --- |
-| BƯỚC 1 | `CHON_MAY` | `"local"` (0.6B, chỉ nghe `127.0.0.1`) hoặc `"remote"` (4B, nghe `0.0.0.0` để máy khác gọi vào) |
-| BƯỚC 2 (tuỳ chọn) | `CAU_HINH_MAY` | Thông số từng máy: `SIZE`, `BACKEND`, `LISTEN_HOST`, `EMBED_PORT`, `RERANK_PORT`, `EMBED_DEVICE`, `RERANK_DEVICE`, `GPU_LAYERS`, `CPU_THREADS`, `CONTEXT`, `CHAY_SERVER` (giải thích ngay trong tệp; chọn CPU/GPU và chỉ chạy một server: xem ngay dưới Cách B) |
+| BƯỚC 1 | `MAY_NAY` | Tên khối của máy đang chạy script: `"laptop"` hoặc `"may_250"`. Máy mới: chép một khối, đặt tên mới |
+| BƯỚC 2 | `CHO_MAY_KHAC_GOI` | Câu hỏi 2: `False` = nghe `127.0.0.1` (chỉ chatbot cùng máy); `True` = nghe `0.0.0.0` (máy khác gọi được) |
+| | `BACKEND` | Bản llama.cpp cần tải: `"cuda"` (NVIDIA), `"vulkan"` (AMD/Intel), `"cpu"` |
+| | khối `"EMBED"`, khối `"RERANK"` | Mỗi server một khối riêng: `CHAY` (chạy trên máy này không), `SIZE` (`0.6B`/`4B`/`8B`), `PORT`, `DEVICE` (`gpu`/`cpu`), `GPU_LAYERS`, `CPU_THREADS`, `CONTEXT` |
 | BƯỚC 3 | `API_KEY` | `""` = tự đọc `EMBED_API_KEY` trong `.env` (nên dùng). Máy không có `.env` thì điền đúng chuỗi đó |
 | BƯỚC 4 | `CHO_SAN_SANG_GIAY` | Thời gian chờ server nạp model (mặc định 180 giây) |
 
-Ghi sai giá trị (ví dụ `SIZE = "2B"`) thì script báo `[LỖI]` kèm các giá trị hợp lệ rồi dừng.
+Ví dụ khối của laptop (cách bố trí C):
 
-**Cách A – trên máy local:**
+```python
+"laptop": {
+    "CHO_MAY_KHAC_GOI": False,          # chỉ chatbot trên laptop gọi
+    "BACKEND": "cuda",
+    "EMBED":  {"CHAY": False, "SIZE": "0.6B", "PORT": 8001, "DEVICE": "gpu",   # embedding ở Linux
+               "GPU_LAYERS": 99, "CPU_THREADS": 0, "CONTEXT": 4096},
+    "RERANK": {"CHAY": True,  "SIZE": "0.6B", "PORT": 8002, "DEVICE": "gpu",   # rerank tại chỗ
+               "GPU_LAYERS": 99, "CPU_THREADS": 0, "CONTEXT": 4096},
+},
+```
 
-1. `scripts\model_servers\config.py`: `CHON_MAY = "local"`.
-2. Một lần – tải llama.cpp + model 0.6B (~2,5 GB):
+Ghi sai giá trị (ví dụ `"SIZE": "2B"`) thì script báo `[LỖI]` kèm các giá trị hợp lệ rồi dừng.
+
+| Ba thứ phải KHỚP | Máy chạy server | `.env` máy chạy chatbot |
+| --- | --- | --- |
+| Cổng | `PORT` | số cổng trong `EMBED_URL` / `RERANK_URL` |
+| Cỡ model | `SIZE` | `EMBED_MODEL` / `RERANK_MODEL` |
+| Khoá | `API_KEY` (hoặc `EMBED_API_KEY` trong `.env` của máy server) | `EMBED_API_KEY` |
+
+#### 4.3. Tải model và chạy server
+
+Làm trên **mỗi máy có server `CHAY: True`**:
+
+1. Một lần – tải llama.cpp + model của các server đang bật (0.6B ~2,5 GB; 4B ~13 GB vì phải tải bản gốc reranker để chuyển đổi):
    ```powershell
+   # Tải và chuẩn bị model theo khối MAY_NAY trong scripts\model_servers\config.py
    .venv\Scripts\python scripts\model_servers\setup.py
    ```
-   Script in cấu hình đang dùng rồi chạy 3 bước `=== 1/3`, `2/3`, `3/3`. Tệp nào có rồi thì bỏ qua. Bước 3/3 tự tải mã nguồn llama.cpp và bản gốc reranker để chuyển sang GGUF, xong thì tự xoá hai thư mục tạm đó.
-3. Mỗi lần bật máy – chạy hai server:
+   Script in cấu hình đang dùng rồi chạy 3 bước `=== 1/3`, `2/3`, `3/3`. Tệp nào có rồi hoặc server nào `CHAY: False` thì bỏ qua. Bước 3/3 tự tải mã nguồn llama.cpp và bản gốc reranker để chuyển sang GGUF, xong thì tự xoá hai thư mục tạm đó.
+2. Mỗi lần bật máy – chạy server:
    ```powershell
+   # Chạy các server có CHAY = True ở chế độ nền, chờ tới khi cổng trả lời được
    .venv\Scripts\python scripts\model_servers\start.py
    ```
-   Chờ đến khi thấy `Cổng 8001 (embed) sẵn sàng.` và `Cổng 8002 (rerank) sẵn sàng.`, rồi có thể đóng cửa sổ (server chạy nền). Lần đầu sau khi bật máy mất ~1,5 phút (Windows khởi tạo CUDA), các lần sau vài giây. Chạy lại khi server đang chạy thì script báo `đang chạy -> bỏ qua`.
-4. Khi cần tắt:
+   Đầu ra mở đầu bằng cấu hình và **các dòng `.env` tương ứng**, ví dụ trên laptop:
+   ```
+   Cấu hình: máy "laptop" (MAY_NAY trong scripts\model_servers\config.py)
+      CHO_MAY_KHAC_GOI = False  -> chỉ chương trình trên chính máy này gọi được (127.0.0.1)
+      BACKEND          = cuda
+      embedding : KHÔNG chạy trên máy này
+      rerank    : Qwen3-Reranker-0.6B  cổng 8002  (gpu, GPU_LAYERS 99, CONTEXT 4096)
+
+      Dòng tương ứng trong .env của MÁY CHẠY CHATBOT:
+        - chatbot chạy trên CHÍNH máy này:
+            RERANK_URL=http://127.0.0.1:8002/v1   RERANK_MODEL=Qwen3-Reranker-0.6B
+        - chatbot ở máy khác KHÔNG gọi được (CHO_MAY_KHAC_GOI = False).
+   ```
+   Máy có `CHO_MAY_KHAC_GOI: True` thì dòng cuối thay bằng các dòng `RERANK_URL=http://<IP của chính máy này>:8002/v1 ...` để chép vào `.env` của máy khác. Script tự điền IP, ví dụ `172.16.34.250`.
+   Chờ đến khi thấy `Cổng 8002 (rerank) sẵn sàng.` cho mọi server đang bật, rồi có thể đóng cửa sổ (server chạy nền). Lần đầu sau khi bật máy mất ~1,5 phút (Windows khởi tạo CUDA), các lần sau vài giây. Chạy lại khi server đang chạy thì script báo `đang chạy -> bỏ qua`.
+3. Khi cần tắt (luôn tắt cả hai, kể cả server đã chạy trước khi đổi `CHAY`):
    ```powershell
+   # Tắt server để trả lại VRAM/RAM, hoặc để lần chạy sau đọc cấu hình mới
    .venv\Scripts\python scripts\model_servers\stop.py
    ```
-5. `.env`: `EMBED_TARGET=local`.
-
-**Cách B – trên máy remote (172.16.34.250):**
-
-1. Làm Bước 1, 2 ở trên cho máy remote (bước chuyển reranker cần thư viện trong `.venv`).
-2. `scripts\model_servers\config.py`: `CHON_MAY = "remote"`. BƯỚC 3: máy remote có `.env` với `EMBED_API_KEY` giống máy chatbot thì để `API_KEY = ""`, không thì điền đúng chuỗi đó.
-3. Tải model 4B (~13 GB) rồi chạy server:
+4. Chỉ khi `CHO_MAY_KHAC_GOI: True`: mở tường lửa cho các cổng đang chạy (PowerShell **Run as administrator**, một lần; `start.py` in sẵn lệnh đúng cổng):
    ```powershell
-   .venv\Scripts\python scripts\model_servers\setup.py
-   .venv\Scripts\python scripts\model_servers\start.py
-   ```
-4. Mở tường lửa cho cổng 8001, 8002 (PowerShell **Run as administrator**, một lần; `start.py` cũng in sẵn lệnh này):
-   ```powershell
+   # Windows mặc định chặn máy khác kết nối vào. Lệnh này thêm một quy tắc tường lửa:
+   #   -DisplayName               tên quy tắc, để sau này tìm và xoá
+   #   -Direction Inbound         áp dụng cho kết nối từ ngoài VÀO máy này
+   #   -Protocol TCP -LocalPort   chỉ mở đúng hai cổng của embedding (8001) và rerank (8002)
+   #   -Action Allow              cho phép
+   #   -Profile Domain,Private    chỉ khi đang ở mạng công ty / mạng riêng, không mở ở Wi-Fi công cộng
    New-NetFirewallRule -DisplayName "chatbot embed/rerank" -Direction Inbound -Protocol TCP -LocalPort 8001,8002 -Action Allow -Profile Domain,Private
    ```
-5. Trên máy chạy chatbot: `.env` đặt `EMBED_TARGET=remote`.
 
-> **Đổi model thì phải nạp lại tài liệu.** Vector của bản 0.6B (1024 chiều) và 4B (2560 chiều) không so sánh được. Mỗi model có collection riêng trong Qdrant (`docs__qwen3-embedding-0.6b`, `docs__qwen3-embedding-4b`), nên chuyển `local` ↔ `remote` mà khác model thì chạy `chatbot ingest` một lần cho collection mới; collection cũ vẫn giữ nguyên. Hai máy chạy **cùng** model (ví dụ cùng 0.6B: đặt `REMOTE_EMBED_MODEL=Qwen3-Embedding-0.6B`, `REMOTE_RERANK_MODEL=Qwen3-Reranker-0.6B`) thì đổi máy không cần nạp lại.
+Máy không chạy server nào (ví dụ máy chỉ nạp tài liệu, embedding ở Linux) thì **không cần** `setup.py`/`start.py`. `chatbot check` báo `Rerank` lỗi cũng không sao (rerank chỉ dùng lúc hỏi); muốn hết báo lỗi thì đặt `RERANK_ENABLED=false` trong `.env` của máy đó.
+
+#### 4.4. Cấu hình máy chạy chatbot: `.env`
+
+```ini
+# Embedding: ghi địa chỉ máy đang chạy embedding (172.16.34.102 chỉ là ví dụ)
+EMBED_URL=http://172.16.34.102:8001/v1
+EMBED_MODEL=Qwen3-Embedding-4B
+# Rerank: độc lập với embedding
+RERANK_URL=http://127.0.0.1:8002/v1
+RERANK_MODEL=Qwen3-Reranker-4B
+EMBED_API_KEY=<chuỗi chung của các server>
+```
+
+Kiểm tra: `chatbot check`. Phần trong ngoặc ở hai dòng `Embedding : ... (máy 172.16.34.102)` và `Rerank : ... (cùng máy chatbot)` cho biết chatbot đang gọi sang máy nào; IP hiện ra phải đúng IP máy chạy embedding của bạn.
+
+`.env` kiểu cũ (`EMBED_TARGET=local|remote` + nhóm `LOCAL_*` / `REMOTE_*`) vẫn chạy: biến kiểu mới nào để trống thì lấy từ nhóm cũ. `chatbot check` in thêm dòng `(kiểu cũ: ... trống -> lấy theo EMBED_TARGET=...)` để nhắc. Chuyển sang kiểu mới: chép giá trị của nhóm đang dùng sang 4 biến mới, rồi xoá `EMBED_TARGET`, `LOCAL_*`, `REMOTE_*`.
+
+> **Đổi model embedding thì phải nạp lại tài liệu.** Vector của bản 0.6B (1024 chiều) và 4B (2560 chiều) không so sánh được. Mỗi model có collection riêng trong Qdrant (`docs__qwen3-embedding-0.6b`, `docs__qwen3-embedding-4b`), tên lấy từ `EMBED_MODEL`; đổi model thì chạy `chatbot ingest` một lần cho collection mới, collection cũ vẫn giữ nguyên. **Đổi máy chạy embedding mà cùng model thì không cần nạp lại** (chỉ sửa `EMBED_URL`). Đổi cỡ **rerank** không bao giờ cần nạp lại.
 
 Số liệu tham khảo: hai server 0.6B với `CONTEXT = 4096` dùng ~2,8 GB / 4 GB VRAM của RTX 2050 (8192 thì 3,9 GB – quá sát). Reranker cho điểm 0–1 (đoạn liên quan ~0,99, không liên quan ~0,00002).
 
 #### Chạy embedding/rerank bằng GPU hay CPU
 
-Mỗi server chọn thiết bị riêng trong `scripts\model_servers\config.py`, khối của máy đang chọn (`CHON_MAY`):
+Mỗi server chọn thiết bị riêng trong khối của nó (`config.py`, máy đang chọn):
 
 ```python
-"local": {
-    ...
-    "EMBED_DEVICE": "gpu",       # 6  "gpu" | "cpu"
-    "RERANK_DEVICE": "gpu",      # 7  "gpu" | "cpu"
-    "GPU_LAYERS": 99,            # 8  chỉ dùng khi "gpu": 99 = cả model trên GPU, 0 = tiết kiệm VRAM
-    "CPU_THREADS": 0,            # 9  chỉ dùng khi "cpu": 0 = tự chọn, hoặc số luồng (ví dụ 8)
-    ...
-},
+"EMBED":  {..., "DEVICE": "gpu", "GPU_LAYERS": 99, ...},   # 99 = cả model trên GPU, 0 = tiết kiệm VRAM
+"RERANK": {..., "DEVICE": "cpu", "CPU_THREADS": 0, ...},   # 0 = tự chọn, hoặc số luồng (ví dụ 8)
 ```
 
-| Muốn | `*_DEVICE` | `GPU_LAYERS` | VRAM (0.6B, mỗi server) | Tốc độ embedding đo trên laptop (32 đoạn ~580 token) |
+| Muốn | `DEVICE` | `GPU_LAYERS` | VRAM (0.6B, mỗi server) | Tốc độ embedding đo trên laptop (32 đoạn ~580 token) |
 | --- | --- | --- | --- | --- |
 | Nhanh nhất | `"gpu"` | `99` | ~1,4 GB | 2,6 giây |
 | GPU gần đầy, vẫn muốn nhanh | `"gpu"` | `0` | ~0,35 GB | 5,2 giây |
 | Không đụng tới GPU | `"cpu"` | (bỏ qua) | 0 | 91 giây (~35 lần chậm hơn) |
 
-- **Hai server chọn riêng được.** Ví dụ GPU chỉ đủ cho một model: `"EMBED_DEVICE": "gpu"` (dùng nhiều nhất khi nạp tài liệu) + `"RERANK_DEVICE": "cpu"` (mỗi câu hỏi chỉ rerank ~40 đoạn ngắn).
-- **`"cpu"` là CPU thật:** script thêm `--device none` cho llama-server. Chỉ đặt `GPU_LAYERS = 0` (cách cũ) thì bản CUDA vẫn dùng GPU để tính và vẫn chiếm ~0,35 GB VRAM. Đó là chế độ "tiết kiệm VRAM" ở dòng 2 của bảng, không phải CPU.
+- **Hai server chọn riêng được.** Ví dụ GPU chỉ đủ cho một model: embedding `"gpu"` (dùng nhiều nhất khi nạp tài liệu) + rerank `"cpu"` (mỗi câu hỏi chỉ rerank ~40 đoạn ngắn).
+- **`"cpu"` là CPU thật:** script thêm `--device none` cho llama-server. Chỉ đặt `GPU_LAYERS = 0` thì bản CUDA vẫn dùng GPU để tính và vẫn chiếm ~0,35 GB VRAM. Đó là chế độ "tiết kiệm VRAM" ở dòng 2 của bảng, không phải CPU.
 - **`CPU_THREADS`**: `0` để llama-server tự chọn (trên laptop nhanh hơn đặt 8). Đặt số cụ thể khi muốn chừa CPU cho việc khác. Cả hai server cùng `"cpu"` thì tổng số luồng nên ≤ số luồng của máy.
-- Máy không có card NVIDIA/AMD: `"BACKEND": "cpu"` (setup tải bản llama.cpp CPU) và cả hai `*_DEVICE` = `"cpu"`. Để `"gpu"` với `BACKEND` `"cpu"` thì script báo `[LỖI]` và dừng.
-- **Đổi GPU ↔ CPU không cần nạp lại tài liệu**: cùng model, vector như nhau. Chỉ đổi `SIZE` (model) mới phải nạp lại.
+- Máy không có card NVIDIA/AMD: `"BACKEND": "cpu"` và `DEVICE` = `"cpu"` ở các khối đang chạy. Để `"gpu"` với `BACKEND` `"cpu"` thì script báo `[LỖI]` và dừng.
+- **Đổi GPU ↔ CPU không cần nạp lại tài liệu**: cùng model, vector như nhau. Chỉ đổi `SIZE` của embedding mới phải nạp lại.
 
-Áp dụng thay đổi: tắt rồi chạy lại hai server (dòng `khởi động (PID ..., CPU)` cho biết server chạy bằng gì):
+Áp dụng thay đổi: tắt rồi chạy lại server (dòng `khởi động (PID ..., CPU)` cho biết server chạy bằng gì):
 
 ```powershell
+# Phải tắt trước: server chỉ đọc cấu hình lúc khởi động
 .venv\Scripts\python scripts\model_servers\stop.py
+# Chạy lại với cấu hình mới
 .venv\Scripts\python scripts\model_servers\start.py
 nvidia-smi        # kiểm tra: server chạy "cpu" không còn trong danh sách tiến trình GPU
 ```
 
-Tốc độ CPU tuỳ máy: CPU máy để bàn/máy chủ nhiều nhân nhanh hơn nhiều so với CPU laptop. Đo trước khi nạp hàng loạt (ví dụ ~1800 đoạn ở 0,4 đoạn/s mất ~75 phút). Máy Linux 172.16.34.102 có tài liệu riêng: mục 6.7.
-
-#### Chỉ chạy một trong hai server (`CHAY_SERVER`)
-
-Hai server được dùng vào hai lúc khác nhau:
-
-| Server | Dùng khi | Ai gọi |
-| --- | --- | --- |
-| Embedding (8001) | **Nạp** tài liệu (biến từng đoạn thành vector) **và** lúc **hỏi** (biến câu hỏi thành vector) | `chatbot ingest`, `chatbot ui` / `api` |
-| Rerank (8002) | **Chỉ lúc hỏi** (chấm lại ~40 đoạn tìm được, giữ `RERANK_TOP_N` đoạn tốt nhất) | `chatbot ui` / `api`. `chatbot ingest` **không** dùng rerank |
-
-Khi embedding đã chạy ở chỗ khác (ví dụ Linux 172.16.34.102, `docs\HUONG_DAN_EMBEDDING_LINUX.md`), không cần chạy server embedding trên máy Windows nữa. Chọn trong khối của máy đang dùng (`config.py`, khoá 11):
-
-```python
-"CHAY_SERVER": "rerank",     # 11 "ca_hai" | "rerank" | "embed"
-```
-
-| `CHAY_SERVER` | `start.py` chạy | Dùng khi |
-| --- | --- | --- |
-| `"ca_hai"` (mặc định) | embedding + rerank | Máy tự làm hết (như trước) |
-| `"rerank"` | chỉ rerank (cổng `RERANK_PORT`) | Embedding ở Linux; máy này dùng để **hỏi đáp** hoặc làm máy rerank cho máy khác. Tiết kiệm ~0,7 GB VRAM (0.6B) / ~4,5 GB (4B) |
-| `"embed"` | chỉ embedding | Rerank ở máy khác, hoặc tắt rerank (`RERANK_ENABLED=false` trong `.env`) |
-
-- **Máy chỉ nạp tài liệu** mà embedding ở Linux: **không cần chạy `start.py`**. `chatbot check` báo `Rerank` lỗi cũng không sao (chỉ cần khi hỏi). Muốn hết báo lỗi thì đặt `RERANK_ENABLED=false` trong `.env` của máy đó; nếu máy đó cũng dùng để hỏi thì phải bật lại.
-- `setup.py` chỉ tải model của server được chọn (chọn `"rerank"` thì không tải model embedding).
-- `stop.py` **luôn tắt cả hai**, kể cả server embedding đã chạy từ trước khi đổi sang `"rerank"`. Đổi khoá này: chạy `stop.py` rồi `start.py`.
-- `start.py` in `Bỏ qua server embed (CHAY_SERVER = "rerank")` cho server không chạy, và lệnh mở tường lửa chỉ ghi cổng của server đang chạy.
-- `.env` của chatbot phải trỏ đúng nơi: embedding → `REMOTE_EMBED_URL=http://172.16.34.102:8001/v1`; rerank → URL của máy đang chạy rerank (máy hiện tại thì `http://127.0.0.1:8002/v1` + model đúng cỡ `SIZE`, ví dụ `Qwen3-Reranker-0.6B`). Chi tiết: `HUONG_DAN_EMBEDDING_LINUX.md` mục 5 (bước 8) và mục 11.
+Tốc độ CPU tuỳ máy: CPU máy để bàn/máy chủ nhiều nhân nhanh hơn nhiều so với CPU laptop. Đo trước khi nạp hàng loạt (ví dụ ~1800 đoạn ở 0,4 đoạn/s mất ~75 phút). Chạy embedding trên máy Linux có tài liệu riêng: mục 6.7.
 
 > OCR của PDF scan (Docling/EasyOCR) là phần khác, không thuộc hai server này: mặc định chạy CPU vì `torch` cài từ `requirements.txt` là bản CPU. Muốn chạy GPU: mục 7.2, "Đọc PDF/OCR bằng GPU".
 
@@ -328,13 +423,14 @@ Chatbot tra cứu các CSDL nghiệp vụ liệt kê trong `SQL_DATABASES`. Có 
 | Máy | Làm gì |
 | --- | --- |
 | Đã có CSDL thật (`LabelHistTest`, `WaveLoggerDB_Test`... do phần mềm khác tạo) | Bỏ qua bước này, sang Bước 6 |
-| **Máy thử nghiệm chưa có CSDL nào** (ví dụ máy remote 250) | Làm 5a → 5b dưới đây để có hai CSDL mẫu + dữ liệu demo |
+| **Máy thử nghiệm chưa có CSDL nào** (ví dụ máy vừa cài SQL Server lần đầu) | Làm 5a → 5b dưới đây để có hai CSDL mẫu + dữ liệu demo |
 
 Thiếu CSDL mà chạy thẳng Bước 6 thì script 01 dừng với lỗi `Msg 50004 ... Không có CSDL: LabelHistTest, WaveLoggerDB_Test` (chưa tạo gì, an toàn).
 
 **Tìm tên phiên bản SQL Server của máy** (cần cho `SQL_SERVER` và lệnh khởi động lại ở Bước 6), PowerShell:
 
 ```powershell
+# Liệt kê các dịch vụ Windows có tên bắt đầu bằng MSSQL, chỉ hiện cột tên và trạng thái
 Get-Service MSSQL* | Select-Object Name, Status
 ```
 
@@ -450,6 +546,8 @@ Chatbot tự viết câu SELECT, nên chỉ cho nó một login **không có quy
 ### Bước 8 – Kiểm tra kết nối
 
 ```powershell
+# Gọi thử từng dịch vụ ghi trong .env (Qwen4, embedding, rerank, Qdrant, SQL Server) rồi in
+# [ OK ] hoặc [LỖI] kèm cách sửa. Chỉ kiểm tra, không thay đổi dữ liệu
 chatbot check
 ```
 
@@ -490,6 +588,7 @@ chatbot status                       # xem tệp nào đã nạp, bao nhiêu đo
 ### Bước 10 – Chạy thử
 
 ```powershell
+# Hỏi một câu ngay trong cửa sổ lệnh, không cần mở giao diện web. Câu này thử phần đọc SQL Server
 chatbot ask "Tổng thời gian OT của nhân viên Nguyễn Đức Quân trong tháng 12"
 chatbot ui                       # mở http://127.0.0.1:7860
 ```
@@ -505,7 +604,7 @@ Xong phần cài đặt. Muốn app desktop hoặc chương trình khác dùng c
 Thứ tự khởi động:
 
 ```powershell
-# 1. Server embedding + rerank (trên máy EMBED_TARGET; bỏ qua nếu chạy tự động – mục 6.4)
+# 1. Server embedding/rerank (trên máy có "CHAY": True – xem EMBED_URL/RERANK_URL trong .env; bỏ qua nếu chạy tự động – mục 6.4)
 .venv\Scripts\python scripts\model_servers\start.py
 # 2. Giao diện web HOẶC API (để cửa sổ mở; Ctrl+C để tắt)
 chatbot ui --host 0.0.0.0                 # http://<IP máy chatbot>:7860
@@ -552,6 +651,8 @@ Thêm, sửa, xoá tệp trong `Documents/` rồi chạy `chatbot ingest`. Hệ 
 ### 4.1. Chạy API
 
 ```powershell
+# --host 0.0.0.0 = nhận yêu cầu từ mọi máy trong mạng (bỏ đi thì chỉ chính máy này gọi được);
+# --port 8090 = cổng của API. Giữ cửa sổ mở: đóng cửa sổ hoặc Ctrl+C là API dừng
 chatbot api --host 0.0.0.0 --port 8090
 ```
 
@@ -854,6 +955,7 @@ Dùng lớp `ChatbotClient` trong chương trình của bạn:
 ```python
 from call_api import ChatbotClient, ApiError    # hoặc chép lớp vào dự án
 
+# 172.16.34.250 chỉ là ví dụ: thay bằng IP máy hỏi đáp (máy đang chạy "chatbot api")
 c = ChatbotClient("http://172.16.34.250:8090/api/v1", token="<RAG_API_KEY>", user_id="quan.nd")
 conv = c.create_conversation(title="Hỏi về tỉ lệ NG")
 r = c.send(conv["id"], "Tuần trước trạm nào có tỉ lệ NG cao nhất?")
@@ -889,14 +991,17 @@ for q in ["Nguyễn Đức Quân là ai?", "Tháng 12 anh ấy đăng ký OT bao
 Gửi tiếng Việt phải mã hoá thân yêu cầu sang UTF-8 (PowerShell 5.1 mặc định không làm). Chiều nhận: API ghi rõ `charset=utf-8` nên `Invoke-RestMethod` hiện đúng tiếng Việt (bản API cũ thiếu phần này sẽ hiện `Tráº¡m` thay vì `Trạm` – chép bản `src\chatbot\api\server.py` mới).
 
 ```powershell
+# Ba biến dùng lại ở các lệnh dưới: địa chỉ API, khoá (RAG_API_KEY trong .env của máy chạy API), mã người dùng
 $api = "http://127.0.0.1:8090/api/v1"
 $h   = @{ Authorization = "Bearer <RAG_API_KEY>" }
 $uid = "quan.nd"
 
 # Gửi JSON (UTF-8) và đọc kết quả; lỗi -> in mã HTTP + thông báo của API
 function Send-Json($method, $url, $obj) {
+  # Đổi dữ liệu thành JSON rồi mã hoá UTF-8. -Depth 5 = giữ đủ các tầng dữ liệu lồng nhau
   $body = [Text.Encoding]::UTF8.GetBytes(($obj | ConvertTo-Json -Depth 5))
   try {
+    # -TimeoutSec 300 = chờ tối đa 5 phút, vì câu hỏi khó có thể trả lời lâu
     Invoke-RestMethod -Method $method -Uri $url -Headers $h -ContentType "application/json; charset=utf-8" -Body $body -TimeoutSec 300
   } catch {
     Write-Host "LỖI $($_.Exception.Response.StatusCode.value__): $($_.ErrorDetails.Message)"
@@ -907,16 +1012,21 @@ Invoke-RestMethod "$api/health"                                    # 1. dịch v
 Invoke-RestMethod "$api/me" -Headers $h                             # 2. khoá đúng chưa
 
 $conv = Send-Json Post "$api/conversations" @{ user_id = $uid; title = "Thử PowerShell" }   # 3. tạo cuộc
+# Gửi câu hỏi vào cuộc vừa tạo; $($conv.id) = mã cuộc mà API trả về ở bước 3
 $r = Send-Json Post "$api/conversations/$($conv.id)/messages" @{ user_id = $uid; question = "Tuần trước trạm nào có tỉ lệ NG cao nhất?" }
 $r.answer                                                           # 4. câu trả lời
+# Chỉ lấy các nguồn thật sự được trích trong câu trả lời, hiện thành bảng
 $r.sources | Where-Object cited | Format-Table n, type, file, location, database
 
+# Hỏi tiếp trong CÙNG cuộc: "trạm đó" được hiểu nhờ câu hỏi trước
 $r = Send-Json Post "$api/conversations/$($conv.id)/messages" @{ user_id = $uid; question = "Lỗi ở trạm đó chủ yếu là gì?" }
 $r.answer                                                           # 5. hỏi tiếp
 
 $h2 = Invoke-RestMethod "$api/conversations/$($conv.id)?user_id=$uid" -Headers $h     # 6. xem lại tin nhắn
+# -Wrap = xuống dòng khi nội dung dài, không cắt bớt
 $h2.messages | Format-Table turn, role, content -Wrap
 
+# limit=5 = chỉ lấy 5 cuộc của người dùng này
 (Invoke-RestMethod "$api/conversations?user_id=$uid&limit=5" -Headers $h).items |
   Format-Table id, title, turn_count, last_activity_at                # 7. danh sách
 
@@ -943,7 +1053,10 @@ Cửa sổ lệnh Windows làm hỏng tiếng Việt và dấu `"` trong JSON, n
 ```
 
 ```powershell
+# Dịch vụ có đang chạy không (không cần khoá). Gõ curl.exe, vì "curl" trong PowerShell là một lệnh khác
 curl.exe http://127.0.0.1:8090/api/v1/health
+# Tạo cuộc trò chuyện. -X POST = gửi dữ liệu lên; -H = thêm header (khoá, kiểu dữ liệu);
+# --data-binary "@tệp" = gửi nguyên văn nội dung tệp, không đổi mã chữ
 curl.exe -X POST http://127.0.0.1:8090/api/v1/conversations -H "Authorization: Bearer <RAG_API_KEY>" -H "Content-Type: application/json; charset=utf-8" --data-binary "@tao_cuoc.json"
 # -> chép "id" trong kết quả thay vào <id> ở lệnh dưới
 # -N: in từng sự kiện ngay khi nhận (không gom đệm) khi stream
@@ -1036,20 +1149,20 @@ Trong Open WebUI: **Admin Panel → Settings → Connections → OpenAI API**, t
 
 ## 5. App desktop
 
-App desktop `D:\8. Project\Template-Windows-App-Python` (CSDL `LabelInspection` trên `172.16.33.123`) có trang **Trò chuyện** gọi REST API của chatbot. Người dùng không đăng nhập lần hai, và **mỗi người chỉ thấy hội thoại của chính mình**.
+App desktop `D:\8. Project\Template-Windows-App-Python` (CSDL `LabelInspection` trên SQL Server của app, ví dụ `172.16.33.123`) có trang **Trò chuyện** gọi REST API của chatbot. Người dùng không đăng nhập lần hai, và **mỗi người chỉ thấy hội thoại của chính mình**.
 
 ### 5.1. Cách hoạt động
 
 ```
- App desktop (máy người dùng)                 Chatbot API                              SQL Server 172.16.33.123
- ─────────────────────────────                ───────────────────────────              ────────────────────────
+ App desktop (máy người dùng)                 Chatbot API (máy hỏi đáp)                SQL Server của app desktop
+ ─────────────────────────────                ───────────────────────────              ──────────────────────────
  1. Đăng nhập → app tạo token ngẫu nhiên,
     lưu SHA-256(token) vào dbo.AuthSessions ─────────────────────────────────────────▶ AuthSessions.TokenHash
  2. Mở trang Trò chuyện, hỏi một câu
     Authorization: Bearer <token>  ──────────▶ 3. Băm SHA-256(token), tra:
                                                   phiên chưa thu hồi, chưa hết hạn,
                                                   tài khoản còn kích hoạt,
-                                                  AuthVersion khớp  ─────────────────────▶ (SELECT / EXEC procedure)
+                                                  AuthVersion khớp  ─────────────────────▶ (EXEC procedure)         
                                                4. Biết UserId = U0001
                                                   → chủ cuộc trò chuyện = "app:U0001"
                           ◀────────────────── 5. Trả câu trả lời (stream)
@@ -1068,14 +1181,16 @@ App desktop `D:\8. Project\Template-Windows-App-Python` (CSDL `LabelInspection` 
 ```ini
 CHAT_STORE_ENABLED=true
 API_AUTH_MODE=app_session
-APP_AUTH_SERVER=172.16.33.123
+APP_AUTH_SERVER=172.16.33.123           # ví dụ: IP SQL Server của app desktop
 APP_AUTH_DB=LabelInspection
 APP_AUTH_USER=chatbot_auth              # login riêng ở mục 5.4 (tạm thời có thể dùng login của app)
 APP_AUTH_PASSWORD=<mật khẩu>
-APP_AUTH_METHOD=procedure               # query nếu tạm dùng login của app (SELECT thẳng 2 bảng)
+APP_AUTH_METHOD=procedure               # mặc định; cần tạo procedure trước (mục 5.4)
 ```
 
-Kiểm tra: `chatbot check` → dòng "Xác thực app desktop" phải `[ OK ]`.
+Kiểm tra: `chatbot check` → dòng "Xác thực app desktop" phải `[ OK ]` và ghi `cách tra=procedure`.
+
+`APP_AUTH_METHOD=query` (SELECT thẳng bảng `AuthSessions` và `Users`) chỉ nên dùng tạm khi chưa nhờ được DBA tạo procedure.
 
 ### 5.3. Cấu hình app desktop
 
@@ -1085,17 +1200,17 @@ Kiểm tra: `chatbot check` → dòng "Xác thực app desktop" phải `[ OK ]`.
 CHATBOT_API_URL=http://127.0.0.1:8090    # chatbot chạy trên máy khác: http://<IP máy đó>:8090
 ```
 
-Đóng gói exe cho máy khác thì đặt địa chỉ thật của máy chạy chatbot (không dùng `127.0.0.1`). App cần thư viện `markdown-it-py`, `mdit-py-plugins`, `mdurl` (đã có trong `requirements.txt` của app) để hiển thị câu trả lời có định dạng.
+Chuyển chatbot sang máy chủ khác thì chỉ cần sửa dòng này rồi mở lại app; hướng dẫn đầy đủ ở `Template-Windows-App-Python\docs\HUONG_DAN_CHATBOT.md`. Đóng gói exe cho máy khác thì đặt địa chỉ thật của máy chạy chatbot (không dùng `127.0.0.1`). App cần thư viện `markdown-it-py`, `mdit-py-plugins`, `mdurl` (đã có trong `requirements.txt` của app) để hiển thị câu trả lời có định dạng.
 
-### 5.4. Login riêng `chatbot_auth` (khuyên dùng)
+### 5.4. Tạo procedure tra token và login riêng `chatbot_auth`
 
-Login của app (`app_labelinspection`) đọc được toàn bộ bảng `Users` và ghi được `AuthSessions` – chatbot không cần nhiều quyền như vậy. Nhờ DBA chạy trên `172.16.33.123`, theo thứ tự, mỗi tệp mở bằng SSMS rồi F5:
+Chatbot tra token bằng procedure `dbo.usp_Chatbot_ResolveSession` trong CSDL của app. Nhờ DBA chạy trên **SQL Server của app desktop** (không phải SQL Server của chatbot), theo thứ tự. Hai tệp đầu: mở bằng SSMS, chọn CSDL `LabelInspection`, sửa dòng `@DatabaseName` ở đầu tệp thành `N'LabelInspection'`, rồi F5.
 
-1. `Template-Windows-App-Python\assets\sql\migrations\000_app_schema_migrations.sql` (chọn CSDL `LabelInspection`).
-2. `Template-Windows-App-Python\assets\sql\migrations\010_chatbot_resolve_session.sql` (chọn `LabelInspection`): tạo procedure `dbo.usp_Chatbot_ResolveSession` và role `role_chatbot_auth`.
-3. `AI_chatbot\scripts\sql\03_app_auth_login.sql`: sửa 3 dòng ĐIỀN GIÁ TRỊ (`@AppDb`, `@Login`, `@Password` ≥ 12 ký tự). Bảng kiểm tra cuối: "chạy procedure" = 1, ba cột còn lại = 0.
+1. `Template-Windows-App-Python\docs\database\40_table_app_schema_migrations.sql`: bảng ghi nhận script đã chạy.
+2. `Template-Windows-App-Python\docs\database\41_proc_chatbot_resolve_session.sql`: tạo procedure `dbo.usp_Chatbot_ResolveSession` và role `role_chatbot_auth`.
+3. (Khuyên dùng) Tạo login riêng cho chatbot. Login của app (`app_labelinspection`) đọc được toàn bộ bảng `Users` và ghi được `AuthSessions` – chatbot không cần nhiều quyền như vậy. Chạy `AI_chatbot\scripts\sql\03_app_auth_login.sql`: sửa 3 dòng ĐIỀN GIÁ TRỊ (`@AppDb`, `@Login`, `@Password` ≥ 12 ký tự). Bảng kiểm tra cuối: "chạy procedure" = 1, ba cột còn lại = 0.
 
-Sau đó `.env` của chatbot: `APP_AUTH_USER=chatbot_auth`, `APP_AUTH_PASSWORD=<mật khẩu vừa đặt>`, `APP_AUTH_METHOD=procedure`, rồi `chatbot check`. Nên chạy thử cả 3 tệp trên một CSDL thử nghiệm trước.
+Sau đó `.env` của chatbot: `APP_AUTH_USER=chatbot_auth`, `APP_AUTH_PASSWORD=<mật khẩu vừa đặt>`, `APP_AUTH_METHOD=procedure`, khởi động lại API rồi `chatbot check`. Bỏ qua bước 3 thì giữ nguyên login cũ, chỉ đổi `APP_AUTH_METHOD=procedure` (login đó phải có quyền EXECUTE). Đổi sang `procedure` **sau khi** bước 1–2 đã xong, nếu không mọi người sẽ gặp lỗi 503. Nên chạy thử cả 3 tệp trên một CSDL thử nghiệm trước.
 
 ### 5.5. Chế độ admin xem toàn bộ hội thoại (chỉ để kiểm thử)
 
@@ -1116,11 +1231,16 @@ CHAT_ADMIN_PRIVILEGES=Admin     # các quyền (cột Privilege của dbo.Users)
 
 | Hiện tượng trên app | Nguyên nhân / cách sửa |
 | --- | --- |
-| "Chưa cấu hình CHATBOT_API_URL" | Thêm `CHATBOT_API_URL` vào `.env` của app, mở lại app |
-| "Không kết nối được Chatbot tại ..." | API chưa chạy, sai IP/cổng, hoặc tường lửa chặn (mục 6.5) |
+| "Chưa cấu hình CHATBOT_API_URL" / "CHATBOT_API_URL không hợp lệ" | Thêm hoặc sửa `CHATBOT_API_URL` trong `.env` của app, mở lại app |
+| "... có phản hồi nhưng không phải API Chatbot" | Sai cổng, hoặc máy đó đang chạy dịch vụ khác |
+| "Máy chủ Chatbot chưa bật đăng nhập bằng tài khoản của app" | Đặt `API_AUTH_MODE=app_session` (mục 5.2), khởi động lại API |
+| "Máy chủ Chatbot chưa bật lưu hội thoại" | Đặt `CHAT_STORE_ENABLED=true`, khởi động lại API |
+| "Không kết nối được máy chủ Chatbot tại ..." | API chưa chạy, sai IP/cổng, hoặc tường lửa chặn (mục 6.5) |
 | "Phiên đăng nhập này không có token" | Lúc đăng nhập không tạo được phiên (mất kết nối CSDL). Đăng xuất rồi đăng nhập lại |
 | "Phiên đăng nhập đã hết hạn..." (401) | Đã đăng xuất ở nơi khác, đổi mật khẩu, hoặc phiên 1 ngày đã hết. Đăng nhập lại |
-| "Chatbot tạm thời không phục vụ được" (503) | Chatbot không kết nối được `172.16.33.123`, hoặc `CHAT_STORE_ENABLED=false`. Chạy `chatbot check` |
+| "Chatbot tạm thời không phục vụ được" (503) | Chatbot không kết nối được SQL Server của app desktop (`APP_AUTH_SERVER`). Chạy `chatbot check` |
+| "... chưa có procedure dbo.usp_Chatbot_ResolveSession" (503) | Chưa chạy bước 1–2 của mục 5.4 trên CSDL của app |
+| "Login của chatbot chưa có quyền EXECUTE ..." (503) | Chạy bước 3 của mục 5.4, hoặc cấp quyền EXECUTE cho login đang dùng |
 | "Chatbot gặp lỗi nội bộ" (500) | Xem `logs\<ngày>\api.log` trên máy chạy chatbot |
 
 ---
@@ -1129,25 +1249,36 @@ CHAT_ADMIN_PRIVILEGES=Admin     # các quyền (cột Privilege của dbo.Users)
 
 ### 6.1. Nên chạy chatbot ở đâu
 
-| | Máy local (laptop) | Máy remote 172.16.34.250 |
+| | Máy phát triển (laptop, RTX 2050 4 GB) | Máy Windows luôn bật (RTX 3060 12 GB) |
 | --- | --- | --- |
 | Luôn bật | ❌ gập nắp là ngủ, mọi người mất kết nối | ✅ |
-| Embedding/rerank | 0.6B trên RTX 2050 | 4B |
+| Cỡ embedding/rerank chạy được | 0.6B | 4B |
 | Dùng khi | Giai đoạn 1: thử nghiệm, vài người | Giai đoạn 2: cả nhóm dùng |
 
-### 6.2. Chuyển embedding/rerank sang máy remote
+### 6.2. Chuyển embedding hoặc rerank sang máy khác
 
-Làm Bước 4, cách B (mục 2), rồi trên máy chatbot đặt `EMBED_TARGET=remote` và chạy `chatbot ingest` (collection mới cho model 4B).
+Mỗi server chuyển riêng (mục 1.2, "Địa chỉ dịch vụ"):
 
-### 6.3. Chuyển cả chatbot API sang máy remote
+1. **Máy mới:** Bước 4.2–4.3 (mục 2) với khối của server đó `"CHAY": True`, `CHO_MAY_KHAC_GOI: True`, mở tường lửa. Thiếu `CHO_MAY_KHAC_GOI: True` thì server chỉ nhận yêu cầu từ chính máy nó, chatbot ở máy khác bị từ chối kết nối.
+2. **Máy cũ:** đặt `"CHAY": False` cho server đó, chạy `stop.py` rồi `start.py` (nếu còn server khác). Không tắt thì server cũ vẫn chiếm VRAM dù không ai gọi.
+3. **`.env` của mọi máy chạy chatbot:** sửa `EMBED_URL` (hoặc `RERANK_URL`) sang IP máy mới; `EMBED_MODEL`/`RERANK_MODEL` ghi đúng `SIZE` máy mới. Mỗi máy đọc `.env` của riêng nó, sót máy nào thì máy đó vẫn gọi địa chỉ cũ.
+4. **Đổi cỡ embedding** (ví dụ 0.6B → 4B) thì chạy `chatbot ingest`: vector hai cỡ có số chiều khác nhau, không so được với nhau, nên phải tạo lại vào collection mới. Cùng cỡ, hoặc chỉ chuyển rerank, thì không cần.
 
-1. Máy remote: làm lại mục 2 từ Bước 1 đến Bước 9 (môi trường ảo, `.env`, server model, script SQL, nạp tài liệu).
-2. **CSDL hội thoại** phải nằm trên một SQL Server luôn bật (SQL Express cài trên máy remote, hoặc `172.16.33.123` nếu DBA đồng ý): chạy `02_chat_db.sql` ở đó, đặt `CHAT_DB_SERVER` trong `.env`.
+### 6.3. Chuyển cả chatbot API sang máy luôn bật
+
+Khi nhiều người cùng dùng, chatbot nên chạy trên một máy Windows luôn bật (**máy hỏi đáp**, ví dụ `172.16.34.250`) thay vì laptop.
+
+1. **Trên máy hỏi đáp mới**, làm lại mục 2 từ Bước 1 đến Bước 9 (môi trường ảo, `.env`, server model, script SQL, nạp tài liệu).
+   - Server nào chạy ngay trên máy này thì `.env` trỏ `127.0.0.1`; server ở máy khác (ví dụ embedding ở máy Linux) thì trỏ IP máy đó.
+   - Đừng chép nguyên `.env` từ laptop sang rồi dùng luôn: `127.0.0.1` luôn nghĩa là "chính máy này", nên cùng một dòng nhưng sang máy khác sẽ trỏ tới server khác.
+2. **CSDL hội thoại** phải nằm trên một SQL Server luôn bật (SQL Express cài trên máy hỏi đáp, hoặc máy chủ SQL của công ty nếu DBA đồng ý): chạy `02_chat_db.sql` ở đó, đặt `CHAT_DB_SERVER` trong `.env`.
 3. **CSDL nghiệp vụ** (`SQL_SERVER`, `SQL_DATABASES`): trỏ tới server thật khi sẵn sàng, chạy `01_readonly_user.sql` trên server đó, dùng `SQL_AUTH=sql`.
-4. Mở tường lửa cổng 8090 (mục 6.5), đặt lịch tự chạy (mục 6.4).
-5. App desktop: `CHATBOT_API_URL=http://172.16.34.250:8090`.
+4. Mở tường lửa cổng 8090 (mục 6.5) để máy người dùng gọi vào được, đặt lịch tự chạy (mục 6.4) để máy khởi động lại thì chatbot tự lên.
+5. App desktop: `CHATBOT_API_URL=http://<IP máy hỏi đáp>:8090` (ví dụ `http://172.16.34.250:8090`).
 
 ### 6.4. Tự chạy khi khởi động máy (Task Scheduler)
+
+Làm trên máy hỏi đáp. Đường dẫn `D:\8. Project\AI_chatbot` trong bảng là ví dụ: thay bằng thư mục dự án trên máy đó.
 
 Task Scheduler → **Create Task...** – tạo 2 task:
 
@@ -1164,14 +1295,16 @@ Nạp tài liệu hằng đêm: thêm task trigger **Daily** (ví dụ 2:00), Pr
 
 ### 6.5. Tường lửa
 
-PowerShell **Run as administrator** trên máy tương ứng, chạy một lần:
+Windows mặc định chặn mọi kết nối từ máy khác đi vào. Phải mở cổng trên **máy được gọi** (máy chạy API, máy chạy server model), không phải trên máy đi gọi. Chỉ dùng trên một máy thì bỏ qua mục này.
+
+PowerShell **Run as administrator** trên máy tương ứng, chạy một lần (`172.16.0.0/16` là dải mạng ví dụ, thay bằng dải mạng nội bộ của bạn):
 
 ```powershell
 # Máy chạy chatbot API: cho các máy 172.16.x.x gọi cổng 8090
 New-NetFirewallRule -DisplayName "Chatbot API 8090" -Direction Inbound -Protocol TCP -LocalPort 8090 -RemoteAddress 172.16.0.0/16 -Action Allow
 # Máy chạy giao diện web (nếu mở cho mạng)
 New-NetFirewallRule -DisplayName "Chatbot UI 7860" -Direction Inbound -Protocol TCP -LocalPort 7860 -RemoteAddress 172.16.0.0/16 -Action Allow
-# Máy remote chạy embedding/rerank
+# Máy chạy embedding/rerank có CHO_MAY_KHAC_GOI = True (chỉ mở cổng của server đang chạy)
 New-NetFirewallRule -DisplayName "chatbot embed/rerank" -Direction Inbound -Protocol TCP -LocalPort 8001,8002 -Action Allow -Profile Domain,Private
 ```
 
@@ -1184,25 +1317,32 @@ Mặc định `QDRANT_URL` trống → Qdrant chạy trong chatbot, lưu tệp �
 
 Dữ liệu lớn hoặc nhiều chương trình dùng chung thì chuyển sang **Qdrant server**:
 
-- Trên máy Ubuntu 172.16.34.102: dùng bộ docker compose ở mục 6.7 (chạy cả Qdrant lẫn embedding).
-- Trên máy khác có Docker:
+- Trên máy Linux: dùng bộ docker compose ở mục 6.7 (chạy cả Qdrant lẫn embedding). Đây là cách đang dùng.
+- Trên máy khác có Docker (chỉ cần Qdrant):
   ```powershell
+  # -d                        chạy nền · --name qdrant: tên container, dùng khi xem log / dừng
+  # --restart unless-stopped  tự chạy lại khi lỗi hoặc khi bật máy, trừ khi bạn chủ động dừng
+  # -p 6333:6333              mở cổng 6333 của máy, nối vào cổng 6333 trong container
+  # -e ...API_KEY=...         bắt buộc khoá; thiếu dòng này thì ai trong mạng cũng đọc, xoá được dữ liệu
+  # -v qdrant_data:...        lưu vector ở vùng nhớ riêng của Docker, xoá container vẫn còn dữ liệu
   docker run -d --name qdrant --restart unless-stopped -p 6333:6333 `
     -e QDRANT__SERVICE__API_KEY=<khoá tự đặt> `
     -v qdrant_data:/qdrant/storage qdrant/qdrant
   ```
 
-`.env` của chatbot: `QDRANT_URL=http://<máy>:6333`, `QDRANT_API_KEY=<khoá>`, rồi `chatbot ingest`. Dữ liệu trong `data/qdrant` không tự chuyển sang server; thư mục này vẫn giữ nguyên, để `QDRANT_URL` trống là quay về dùng nó.
+`.env` của chatbot: `QDRANT_URL=http://<IP máy chạy Qdrant>:6333`, `QDRANT_API_KEY=<khoá>`, rồi `chatbot ingest`. Dữ liệu trong `data/qdrant` không tự chuyển sang server; thư mục này vẫn giữ nguyên, để `QDRANT_URL` trống là quay về dùng nó.
 
-### 6.7. Nạp hàng loạt: embedding trên máy Linux 172.16.34.102 (chỉ CPU) + Qdrant Docker
+### 6.7. Nạp hàng loạt: embedding và Qdrant trên máy Linux (Docker)
 
-Máy Ubuntu 172.16.34.102 (đang chạy Strata, GPU gần đầy) chạy embedding bằng **CPU** và Qdrant server trong Docker; máy Windows đọc tệp/OCR/chia đoạn rồi gửi sang nhúng và lưu. Bộ tệp: `deploy\linux_embedding\`.
+Một máy Linux chạy hai container: embedding (cổng 8001) và Qdrant (cổng 6333). **Máy nạp** đọc tệp, OCR, chia đoạn rồi gửi chữ sang máy chạy embedding để lấy vector, sau đó ghi vector vào máy chạy Qdrant. Bộ tệp: `deploy\linux_embedding\`.
 
-**Hướng dẫn đầy đủ: [HUONG_DAN_EMBEDDING_LINUX.md](HUONG_DAN_EMBEDDING_LINUX.md)** – cài đặt từng bước, kiểm tra cấu hình hợp lệ, cách các máy phối hợp, chép tài liệu, vector hoá lần đầu, cập nhật khi có tài liệu mới/sửa/xoá, nạp tự động, vận hành, xử lý lỗi.
+Embedding chạy bằng **CPU** khi GPU của máy đó đang dành cho Qwen4, hoặc bằng **GPU** (nhanh hơn khoảng 100 lần) khi card còn trống. Đổi qua lại không phải nạp lại tài liệu.
+
+**Hướng dẫn đầy đủ: [HUONG_DAN_EMBEDDING_LINUX.md](HUONG_DAN_EMBEDDING_LINUX.md)** – cài đặt từng bước, kiểm tra cấu hình hợp lệ, cách các máy phối hợp, chép tài liệu, vector hoá lần đầu, cập nhật khi có tài liệu mới/sửa/xoá, nạp tự động, vận hành, xử lý lỗi, và cách [nạp tạm toàn bộ trên máy Linux](HUONG_DAN_EMBEDDING_LINUX.md#16-nạp-tạm-toàn-bộ-trên-máy-linux) khi tạm tắt Qwen4.
 
 ### 6.8. Xem từng đoạn (chunk) khi Qdrant chạy trong Docker
 
-`chatbot chunks "<tệp>"` (mục 7.2), tab **Dev › Chia đoạn** trên giao diện, hoặc dashboard `http://<máy Qdrant>:6333/dashboard`. Chi tiết, kèm lệnh lọc trong tab Console: [HUONG_DAN_EMBEDDING_LINUX.md, mục 12](HUONG_DAN_EMBEDDING_LINUX.md#12-xem-từng-đoạn-chunk).
+`chatbot chunks "<tệp>"` (mục 7.2), tab **Dev › Chia đoạn** trên giao diện, hoặc dashboard `http://<IP máy chạy Qdrant>:6333/dashboard`. Chi tiết, kèm lệnh lọc trong tab Console: [HUONG_DAN_EMBEDDING_LINUX.md, mục 12](HUONG_DAN_EMBEDDING_LINUX.md#12-xem-từng-đoạn-chunk).
 
 ### 6.9. Nhật ký
 
@@ -1225,17 +1365,17 @@ Thư mục ngày cũ hơn `LOG_KEEP_DAYS` ngày (`.env`, mặc định 30; `0` =
 
 Cần sao lưu: `.env`, `config/`, `prompts/`, `eval/`, CSDL `Chatbot` (SSMS → Back Up). Không cần: `data/` (nạp lại được từ `Documents/`), `models/`, `tools/`, `.venv/` (tải/tạo lại được).
 
-### 6.11. Qwen4 (Strata) trên máy Linux 172.16.34.102
+### 6.11. Qwen4 (Strata) trên máy Linux
 
-Model trả lời Qwen4-35B-A3B chạy bằng Strata trên máy Ubuntu, dưới systemd (user dịch vụ `aisvc`, thư mục `/opt/ai`). Bộ script quản trị viết bằng **Python** (không tham số dòng lệnh, cấu hình trong `config.py`): `deploy\linux_strata\`, chép sang máy Linux ở `~/chatbot-strata`.
+Model trả lời Qwen4-35B-A3B chạy bằng Strata trên **máy chạy Qwen4** (Ubuntu), dưới systemd (user dịch vụ `aisvc`, thư mục `/opt/ai`). Bộ script quản trị viết bằng **Python** (không tham số dòng lệnh, cấu hình trong `config.py`): `deploy\linux_strata\`, chép sang máy Linux ở `~/chatbot-strata`.
 
 **Hướng dẫn đầy đủ: [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md)** – cài mới, chuyển từ bộ `.sh` cũ của dự án Qwen4, nối chatbot (`lan_on.py`, `chatbot_env.py`), API key, đổi cấu hình/cổng, benchmark, giám sát, xử lý lỗi. Đọc màn hình Monitor: [STRATA_MONITOR.md](STRATA_MONITOR.md).
 
 Ba dòng `.env` của chatbot phải khớp với Strata:
 
-| `.env` | Lấy ở máy Linux |
+| `.env` của máy chạy chatbot | Lấy ở máy chạy Qwen4 |
 | --- | --- |
-| `LLM_BASE_URL=http://172.16.34.102:8068/v1` | IP máy + `STRATA_PORT` trong `/opt/ai/config/strata.conf` |
+| `LLM_BASE_URL=http://<IP máy chạy Qwen4>:8068/v1` | IP máy (ví dụ `172.16.34.102`) + `STRATA_PORT` trong `/opt/ai/config/strata.conf` |
 | `LLM_MODEL=qwen4-35b-a3b-balanced` | dòng `GET /v1/models OK ...` của `sudo python3 health.py` |
 | `API_KEY=...` | `sudo python3 key_show.py` (đổi key bằng `key_new.py` thì phải sửa dòng này) |
 
@@ -1323,8 +1463,8 @@ Muốn dùng GPU thì thay torch bằng bản GPU (do PyTorch phát hành ở kh
 | Cần | Kiểm tra |
 | --- | --- |
 | Card **NVIDIA** (bản GPU của torch dùng CUDA; card AMD/Intel không dùng được) | `nvidia-smi` chạy được |
-| Driver hỗ trợ **CUDA 13.2 trở lên** (bản torch dưới đây là `cu132`) | `nvidia-smi`, góc trên bên phải: `CUDA Version` (hoặc `CUDA UMD Version`) ≥ 13.2. Laptop hiện tại: driver 610.60, CUDA 13.3 – đạt. Thấp hơn thì cập nhật driver NVIDIA, **hoặc** cài torch nhánh CUDA thấp hơn hợp với driver: driver 560.x (CUDA 12.6, như máy .250 ngày 18/12/2026) → thay `cu132` bằng `cu126` ở bước 2 |
-| VRAM còn trống | Ba model đọc PDF cần thêm vài GB VRAM (chưa đo trên máy dự án). Laptop 4 GB đang để ~2,8 GB cho hai server embedding/rerank → **không đủ chạy cùng lúc**: khi nạp hãy cho hai server dùng `GPU_LAYERS = 0` hoặc `"cpu"` (mục 2, "Chạy embedding/rerank bằng GPU hay CPU"), hoặc nạp trên máy remote 250 |
+| Driver hỗ trợ **CUDA 13.2 trở lên** (bản torch dưới đây là `cu132`) | `nvidia-smi`, góc trên bên phải: `CUDA Version` (hoặc `CUDA UMD Version`) ≥ 13.2. Laptop hiện tại: driver 610.60, CUDA 13.3 – đạt. Thấp hơn thì cập nhật driver NVIDIA, **hoặc** cài torch nhánh CUDA thấp hơn hợp với driver: driver 560.x (CUDA 12.6 – trường hợp thật ở mục "VRAM khi đọc PDF bằng GPU" dưới đây) → thay `cu132` bằng `cu126` ở bước 2 |
+| VRAM còn trống | Ba model đọc PDF cần thêm vài GB VRAM (chưa đo trên máy dự án). Laptop 4 GB đang để ~2,8 GB cho hai server embedding/rerank → **không đủ chạy cùng lúc**: khi nạp hãy cho hai server dùng `GPU_LAYERS = 0` hoặc `"cpu"` (mục 2, "Chạy embedding/rerank bằng GPU hay CPU"), hoặc nạp trên máy có GPU lớn hơn |
 | Ổ đĩa | Bản GPU tải ~2,1 GB, chiếm ~5 GB sau khi cài |
 
 **Các bước** (PowerShell, tại thư mục dự án):
@@ -1333,7 +1473,9 @@ Muốn dùng GPU thì thay torch bằng bản GPU (do PyTorch phát hành ở kh
 2. Gỡ torch bản CPU rồi cài bản GPU:
 
    ```powershell
+   # Gỡ bản CPU trước: để nguyên thì pip thấy "đã cài" và bỏ qua bản GPU. -y = không hỏi lại
    .\.venv\Scripts\pip uninstall -y torch torchvision
+   # Cài bản GPU từ kho riêng của PyTorch (từng phần của lệnh: bảng dưới)
    .\.venv\Scripts\pip install torch==2.15.0 torchvision --index-url https://download.pytorch.org/whl/cu132
    ```
 
@@ -1362,6 +1504,8 @@ Muốn dùng GPU thì thay torch bằng bản GPU (do PyTorch phát hành ở kh
 5. Thử với một PDF scan rồi so thời gian với CPU (~25 giây/trang):
 
    ```powershell
+   # --match = chỉ nạp tệp có đường dẫn chứa chuỗi này; --force = nạp lại dù tệp không đổi
+   # (bình thường tệp đã nạp sẽ được bỏ qua, không đo được thời gian)
    chatbot ingest --match "ECR2609017 scan" --force
    ```
 
@@ -1378,7 +1522,9 @@ Muốn dùng GPU thì thay torch bằng bản GPU (do PyTorch phát hành ở kh
 - **Quay lại CPU:** đặt `PDF_DEVICE=cpu` là đủ (giữ torch GPU cũng không sao). Muốn gỡ hẳn bản GPU cho nhẹ máy:
 
   ```powershell
+  # Gỡ bản GPU
   .\.venv\Scripts\pip uninstall -y torch torchvision
+  # Cài lại đúng phiên bản đó từ kho bản CPU (đuôi /cpu)
   .\.venv\Scripts\pip install torch==2.15.0 torchvision --index-url https://download.pytorch.org/whl/cpu
   ```
 
@@ -1410,7 +1556,7 @@ Muốn dùng GPU thì thay torch bằng bản GPU (do PyTorch phát hành ở kh
 - **Chọn trần:** "đỉnh dùng" LỚN NHẤT trong log (của nhiều tệp, không phải một) **+ 1–2 GB**, và chừa đủ chỗ cho `llama-server` nếu card còn chạy rerank/embedding.
 - **Xem tiến trình nào giữ VRAM:** Task Manager › tab **Details** › chuột phải tiêu đề cột › *Select columns* › tích **Dedicated GPU memory**. (`nvidia-smi` trên Windows thường ghi `N/A` cho từng tiến trình.) Biểu đồ GPU ở tab *Performance* mặc định không vẽ tải CUDA: bấm chữ **3D** ở một ô, đổi sang **Cuda**.
 
-**Ví dụ thực tế – máy .250 (RTX 3060 12 GB), ngày 18/12/2026:**
+**Ví dụ thực tế – máy nạp có card RTX 3060 12 GB, ngày 18–23/12/2026:**
 
 1. **Cài nhầm bản torch so với driver.** Máy cài `torch 2.15.0+cu132` (cần driver CUDA 13.x) trong khi driver là **560.94** (Task Manager ghi `32.0.15.6094`, hỗ trợ tới **CUDA 12.6**). Hậu quả:
    - Với `PDF_DEVICE=cpu`, `chatbot ingest` vẫn **tự thoát không báo gì** ở PDF đầu tiên. Log (faulthandler) dừng ở `torch\cuda\graphs.py ... is_current_stream_capturing` ← `transformers ... rt_detr_v2`; Event Viewer ghi DLL lỗi `torch\lib\c10_cuda.dll`, mã `0xc0000005`. Đã sửa trong code: CPU mode thì giấu GPU khỏi torch (`_keep_torch_off_gpu` trong `convert.py`) – xem thêm mục 12.
@@ -1427,7 +1573,10 @@ Muốn dùng GPU thì thay torch bằng bản GPU (do PyTorch phát hành ở kh
    ```
 
 4. **Đọc kết quả:** model chỉ cần **3,0 GB**, nhưng PyTorch giữ **7,7 GB** → **4,7 GB là đệm thừa**, chỉ trong MỘT tệp. Bản cũ (trước 18/12) không trả VRAM giữa các tệp, tiến trình đọc tài liệu chạy suốt lượt nạp → phần giữ leo tới đầy card. Kết luận: VRAM đầy là do **giữ VRAM**, không phải model cần chừng đó.
-5. **Cấu hình chọn:** `.env` đặt `PDF_GPU_MAX_GB=5` (3,0 GB đo được + ~2 GB dư cho trang ảnh lớn hơn, vì mới đo một tệp). Lần nạp sau xem các dòng `VRAM sau` của nhiều tệp: "đỉnh dùng" lớn nhất vượt 4 GB thì nâng trần = số đó + 1 GB. Card 12 GB − 5 GB vẫn còn chỗ cho server rerank.
+5. **Cấu hình chọn lúc đầu:** `PDF_GPU_MAX_GB=5` (3,0 GB đo được + ~2 GB dư cho trang ảnh lớn hơn, vì mới đo một tệp). Khi có số đo của nhiều tệp: "đỉnh dùng" lớn nhất vượt 4 GB thì nâng trần = số đó + ~1 GB.
+6. **Đo lại trên 64 tệp (23/12/2026):** lượt nạp này chạy **không có trần**. "Đỉnh dùng" lớn nhất là **4,7 GB**, nhưng "đỉnh giữ" lên tới **22,1 GB** trên card 12 GB (phần vượt tràn sang RAM máy), và tiến trình chết giữa chừng ở tệp thứ 600 mà không ghi lỗi nào. Chưa chứng minh được tràn VRAM là nguyên nhân, nhưng đó là dấu hiệu bất thường rõ nhất trong log.
+
+   → Đặt **`PDF_GPU_MAX_GB=6`** trong `.env` của máy nạp (4,7 GB + ~1 GB dư). Card 12 GB − 6 GB vẫn đủ chỗ cho server rerank 4B (~5 GB). Kiểm tra trần đã có tác dụng: "đỉnh giữ" trong các dòng `VRAM sau` không còn vượt 6 GB.
 
 Hai cảnh báo cùng lúc trong log ví dụ (`MatchingPostProcessor: 1 of 84 pdf cells matched neither a row nor a column band ... dropped from the table`) **không liên quan GPU**: chạy CPU cũng ra y hệt – vài ô chữ trong bảng của bản vẽ không khớp hàng/cột nào nên bị bỏ (xem mục 12.1).
 
@@ -1438,6 +1587,8 @@ Hai cảnh báo cùng lúc trong log ví dụ (`MatchingPostProcessor: 1 of 84 p
 Mỗi câu hỏi: tìm kết hợp (vector + BM25, gộp RRF) lấy `RETRIEVE_TOP_K` = 40 ứng viên → reranker chấm 0–1 → giữ tối đa `RERANK_TOP_N` = 6 đoạn có điểm ≥ `RERANK_MIN_SCORE` = 0,3 → đưa cho Qwen4.
 
 ```powershell
+# Chỉ tìm đoạn tài liệu, không gọi Qwen4 viết câu trả lời.
+# --all = in cả các đoạn bị loại, kèm điểm và lý do, để biết vì sao một đoạn không được dùng
 chatbot search "Áp suất khí nén cho máy coating" --all
 ```
 
@@ -1451,7 +1602,7 @@ chatbot search "Áp suất khí nén cho máy coating" --all
 | Thấy gì | Chỉnh |
 | --- | --- |
 | Đoạn đúng **không có** trong 40 ứng viên | Mục 7.2; tăng `RETRIEVE_TOP_K` (60) |
-| Đoạn đúng `loại: dưới ngưỡng` | Hạ `RERANK_MIN_SCORE` (0,2); thử reranker 4B trên máy remote |
+| Đoạn đúng `loại: dưới ngưỡng` | Hạ `RERANK_MIN_SCORE` (0,2); thử reranker 4B trên máy có GPU ≥ 8 GB (`RERANK_URL` trỏ sang máy đó) |
 | Đoạn đúng `loại: ngoài top N` | Tăng `RERANK_TOP_N` (8–10) |
 | Đoạn `chọn` nhưng không liên quan, điểm sát ngưỡng | Tăng `RERANK_MIN_SCORE` |
 
@@ -1645,7 +1796,7 @@ Trong các ví dụ dưới đây, CSDL mới tên là **`KhoVatTu`** (quản l�
 
 #### Bước A – Kiểm tra điều kiện
 
-1. **CSDL phải nằm trên CÙNG instance SQL Server** với `SQL_SERVER` trong `.env` (ví dụ cùng `.\SQLEXPRESS` hoặc cùng `172.16.34.250\SQLEXPRESS`). Chatbot chỉ kết nối **một** SQL Server.
+1. **CSDL phải nằm trên CÙNG instance SQL Server** với `SQL_SERVER` trong `.env` (ví dụ cùng `.\SQLEXPRESS`, hoặc cùng `<IP máy SQL Server>\SQLEXPRESS`). Chatbot chỉ kết nối **một** SQL Server.
    - CSDL ở máy chủ khác: hiện **chưa hỗ trợ trực tiếp**. Cách làm: sao lưu/khôi phục (hoặc đồng bộ định kỳ, replication) CSDL đó về instance của chatbot. Không dùng linked server: lớp bảo vệ coi tên dạng `MayChu.CSDL.dbo.Bang` là đọc sang CSDL khác và chặn. Nếu thật sự cần đọc nhiều máy chủ, phải mở rộng code (mỗi CSDL một chuỗi kết nối).
    - Tên instance: xem bảng ở **Mục 2, Bước 5** (`Get-Service MSSQL*`).
 2. **Không JOIN chéo hai CSDL.** Model được JOIN tự do trong một CSDL; câu hỏi cần dữ liệu ở hai CSDL thì model gọi `run_sql` hai lần rồi tự ghép. Vì vậy dữ liệu hay hỏi cùng nhau nên nằm cùng một CSDL (hoặc tạo view gom sẵn, xem Bước F).
@@ -1734,11 +1885,12 @@ Lưu ý:
 
 - `SQL_EXCLUDE_TABLES` ghi dạng `schema.bảng`, **không** kèm tên CSDL, và áp dụng cho **mọi** CSDL. Nếu hai CSDL cùng có `dbo.Log` mà bạn cấm ở một CSDL thì CSDL kia cũng bị ẩn. Muốn ẩn ở riêng một CSDL thì dùng `hide: true` trong YAML (Bước F).
 - `SQL_SERVER`, `SQL_USER`, `SQL_PASSWORD`, `SQL_AUTH` giữ nguyên.
-- Trên máy remote (172.16.34.250) thì sửa `.env` của máy đó; mỗi máy chạy chatbot có `.env` riêng.
+- Sửa `.env` trên **máy hỏi đáp** (máy đang chạy `chatbot api`/`ui`). Mỗi máy chạy chatbot có `.env` riêng: sửa trên máy phát triển thì máy hỏi đáp không đổi gì.
 
 #### Bước E – Kiểm tra chatbot đã đọc được CSDL
 
 ```powershell
+# Thử đăng nhập từng CSDL trong SQL_DATABASES và kiểm tra tài khoản chỉ có quyền đọc
 chatbot check
 ```
 
@@ -1827,6 +1979,7 @@ Thêm lĩnh vực mới vào trong ngoặc, ví dụ `..., độ rung, ngưỡng
 2. Hỏi thử ở chế độ dev để xem model viết SQL gì:
 
    ```powershell
+   # Trò chuyện nhiều lượt trong cửa sổ lệnh; --debug = in thêm câu SQL, câu hỏi viết lại, bảng điểm rerank
    chatbot chat --debug
    ```
 
@@ -1871,7 +2024,7 @@ Thêm lĩnh vực mới vào trong ngoặc, ví dụ `..., độ rung, ngưỡng
 ## 11. Bảo mật
 
 - `.gitignore` loại khỏi git: `.env`, `Documents/` và mọi tệp Office/PDF, `data/` (vector, bản chữ đã OCR – chứa nội dung tài liệu), `logs/`, `models/`, `tools/`, `.venv/`. Trước khi đưa mã lên git server bên ngoài, kiểm tra `eval/*.yaml` (có tên nhân viên, đường dẫn nội bộ).
-- Server embedding/rerank luôn yêu cầu khoá (`--api-key`). Máy local chỉ nghe `127.0.0.1`; chỉ máy remote nghe `0.0.0.0`, và tường lửa chỉ mở cho mạng Domain/Private.
+- Server embedding/rerank luôn yêu cầu khoá (`--api-key`). Máy có `CHO_MAY_KHAC_GOI: False` chỉ nghe `127.0.0.1`; chỉ máy đặt `True` mới nghe `0.0.0.0`, và tường lửa chỉ mở cho mạng Domain/Private.
 - Lọc theo phòng ban làm **ngay trong Qdrant**: đoạn ngoài phạm vi không bao giờ tới tay model.
 - SQL Server nghiệp vụ: login `chatbot_reader` chỉ SELECT, DENY bảng tài khoản/OTP/phiên đăng nhập, **và** lớp kiểm tra trong code (mục 10.6).
 - Hội thoại: login `chatbot_app` chỉ SELECT/INSERT/UPDATE schema `chat`, bị DENY DELETE, không có quyền ở CSDL nghiệp vụ.
@@ -1889,15 +2042,15 @@ Thêm lĩnh vực mới vào trong ngoặc, ví dụ `..., độ rung, ngưỡng
 | Triệu chứng | Nguyên nhân thường gặp | Cách sửa |
 | --- | --- | --- |
 | `chatbot` không nhận lệnh | Chưa kích hoạt `.venv` | `.\.venv\Scripts\Activate.ps1` hoặc gõ `.\.venv\Scripts\chatbot` |
-| `[LỖI] Qwen4 (Strata)` | Máy Ubuntu tắt / Strata chưa chạy / sai `API_KEY` | Mở `http://172.16.34.102:8068/health` trong trình duyệt; trên máy Linux `sudo python3 health.py`, `lan_status.py`, `key_show.py` ([HUONG_DAN_STRATA_LINUX.md, mục 17](HUONG_DAN_STRATA_LINUX.md#17-xử-lý-lỗi)) |
-| Hỏi bị lỗi `Collection 'docs__...' doesn't exist` / `CollectionMissingError` (API trả 503); `chatbot check` báo `Qdrant ... chưa có collection` | Chưa nạp vào Qdrant đang dùng, hoặc máy hỏi và máy nạp khác tên model embedding (`LOCAL_/REMOTE_EMBED_MODEL` quyết định tên collection) hay khác `QDRANT_URL` | Đọc `Collection đang có:` trong thông báo: có collection model khác → sửa tên model trong `.env` cho giống máy nạp; trống → `chatbot ingest`. Embedding ở Linux: `HUONG_DAN_EMBEDDING_LINUX.md` mục 14 |
-| `[LỖI] Embedding` hoặc `Rerank`: Connection error | Chưa chạy `scripts\model_servers\start.py` trên máy `EMBED_TARGET` | Chạy script; xem `logs\<ngày>\embed-server.log` |
+| `[LỖI] Qwen4 (Strata)` | Máy chạy Qwen4 tắt / Strata chưa chạy / sai `API_KEY` | Mở `http://<IP máy chạy Qwen4>:8068/health` trong trình duyệt; trên máy đó `sudo python3 health.py`, `lan_status.py`, `key_show.py` ([HUONG_DAN_STRATA_LINUX.md, mục 17](HUONG_DAN_STRATA_LINUX.md#17-xử-lý-lỗi)) |
+| Hỏi bị lỗi `Collection 'docs__...' doesn't exist` / `CollectionMissingError` (API trả 503); `chatbot check` báo `Qdrant ... chưa có collection` | Chưa nạp vào Qdrant đang dùng, hoặc máy hỏi và máy nạp khác tên model embedding (`EMBED_MODEL` quyết định tên collection) hay khác `QDRANT_URL` | Đọc `Collection đang có:` trong thông báo: có collection model khác → sửa tên model trong `.env` cho giống máy nạp; trống → `chatbot ingest`. Embedding ở Linux: `HUONG_DAN_EMBEDDING_LINUX.md` mục 14 |
+| `[LỖI] Embedding` hoặc `Rerank`: Connection error | Chưa chạy `scripts\model_servers\start.py` trên máy ghi trong `EMBED_URL`/`RERANK_URL` (`chatbot check` in tên máy) | Chạy script; xem `logs\<ngày>\embed-server.log` |
 | Embedding/Rerank lỗi `401` | `EMBED_API_KEY` khác khoá của server (`API_KEY` trong `scripts\model_servers\config.py` của máy chạy server) | Dùng cùng một khoá |
-| Máy chatbot không nối được máy remote | Tường lửa trên máy remote | Mục 6.5 |
-| Server model không lên, log báo thiếu bộ nhớ (out of memory) | GPU không đủ | `config.py`: `CONTEXT = 2048`, `GPU_LAYERS = 0` (tiết kiệm VRAM) hoặc `*_DEVICE = "cpu"` (không dùng GPU), rồi stop + start (mục 2, "Chạy embedding/rerank bằng GPU hay CPU") |
+| Máy chatbot không nối được server ở máy khác | Máy server đặt `CHO_MAY_KHAC_GOI: False` (chỉ nghe 127.0.0.1), hoặc tường lửa máy server | Đặt `True`, `stop.py` + `start.py`; mục 6.5 |
+| Server model không lên, log báo thiếu bộ nhớ (out of memory) | GPU không đủ | `config.py`, trong khối EMBED/RERANK của máy: `"CONTEXT": 2048`, `"GPU_LAYERS": 0` (tiết kiệm VRAM) hoặc `"DEVICE": "cpu"` (không dùng GPU), rồi stop + start (mục 2, "Chạy embedding/rerank bằng GPU hay CPU") |
 | Server báo `input is too large to process` | Một đoạn dài hơn `CONTEXT` | Tăng `CONTEXT` (8192) hoặc giảm `CHUNK_MAX_TOKENS` |
 | Qdrant: `already accessed by another instance` | Chế độ Qdrant trong chatbot đang bị chương trình khác mở | Tắt `chatbot ui` / `api` rồi chạy lại; hoặc dùng Qdrant server (mục 6.6) |
-| `Collection ... có vector X chiều nhưng model ... cho Y chiều` | Đổi model embedding nhưng `.env` ghi tên model cũ | Sửa `*_EMBED_MODEL` đúng model đang chạy, hoặc `chatbot ingest --rebuild` |
+| `Collection ... có vector X chiều nhưng model ... cho Y chiều` | Đổi model embedding nhưng `.env` ghi tên model cũ | Sửa `EMBED_MODEL` đúng model đang chạy, hoặc `chatbot ingest --rebuild` |
 | "Không tìm thấy" dù tài liệu có | Tìm kiếm/OCR chưa tốt hoặc ngưỡng rerank cao | `chatbot search "..." --all`; mở `data/converted/...md`; mục 7 |
 | Chữ tiếng Việt lỗi trong PowerShell | Bảng mã cửa sổ | `chcp 65001` hoặc dùng Windows Terminal |
 | Gọi API bằng `Invoke-RestMethod` (PowerShell 5.1) nhận về `Tráº¡m` thay vì `Trạm` | API bản cũ không ghi `charset=utf-8` | Chép `src\chatbot\api\server.py` mới, khởi động lại `chatbot api` |
@@ -1912,8 +2065,9 @@ Thêm lĩnh vực mới vào trong ngoặc, ví dụ `..., độ rung, ngưỡng
 | Câu SQL sai lặp lại (tên cột sai, sai ý) | Mô tả bảng/cột chưa đủ rõ | Mục 10.5 |
 | Hỏi tiếp "anh ấy..." nhưng trả lời về người khác | Viết lại câu hỏi sai | `chatbot chat --debug` xem "Câu hỏi để tìm"; sửa `prompts/rewrite_vi.txt` |
 | Câu trả lời lẫn chữ tiếng Trung/Anh | Qwen bị trộn ngôn ngữ khi `LLM_PRESENCE_PENALTY` cao (1.5) | Giảm xuống 1.0 hoặc 0.5 rồi chạy lại `chatbot eval` |
-| `chatbot ingest` tự thoát giữa chừng, không báo lỗi gì (thường ngay sau `Loading weights` của tệp PDF đầu tiên) | Thư viện C (torch, EasyOCR, đọc PDF) làm sập cả tiến trình: xung đột phiên bản thư viện, thiếu RAM, CPU/DLL không hợp | Bản mới đọc PDF/DOCX trong tiến trình con (`INGEST_SUBPROCESS=true`): tệp đó ghi `LỖI ... bị SẬP (mã thoát 0x...)` rồi nạp tiếp. Tìm nguyên nhân: cuối `logs\<ngày>\ingest.log` (dòng `Windows fatal exception`); Event Viewer › Windows Logs › Application, lỗi *Application Error* (ID 1000) cùng giờ ghi tên DLL gây lỗi. So phiên bản: `pip list` ở máy lỗi và máy chạy được. Đã gặp (18/12/2026, máy .250): DLL lỗi là `c10_cuda.dll` do cài torch **bản GPU** nhưng `PDF_DEVICE=cpu` – đã sửa trong `ingest\convert.py` (`_keep_torch_off_gpu`) |
-| Một câu hỏi bỗng chờ ~20 phút rồi cảnh báo "Reranker lỗi (ReadTimeout)" | **Laptop ngủ giữa chừng** (gập nắp) – xem 12.2 | Đặt "gập nắp: Do nothing" khi cắm sạc; hoặc chạy embedding/rerank trên máy remote |
+| `chatbot ingest` tự thoát giữa chừng, không báo lỗi gì (thường ngay sau `Loading weights` của tệp PDF đầu tiên) | Thư viện C (torch, EasyOCR, đọc PDF) làm sập cả tiến trình: xung đột phiên bản thư viện, thiếu RAM, CPU/DLL không hợp | Bản mới đọc PDF/DOCX trong tiến trình con (`INGEST_SUBPROCESS=true`): tệp đó ghi `LỖI ... bị SẬP (mã thoát 0x...)` rồi nạp tiếp. Tìm nguyên nhân: cuối `logs\<ngày>\ingest.log` (dòng `Windows fatal exception`); Event Viewer › Windows Logs › Application, lỗi *Application Error* (ID 1000) cùng giờ ghi tên DLL gây lỗi. So phiên bản: `pip list` ở máy lỗi và máy chạy được. Đã gặp (18/12/2026): DLL lỗi là `c10_cuda.dll` do cài torch **bản GPU** nhưng `PDF_DEVICE=cpu` – đã sửa trong `ingest\convert.py` (`_keep_torch_off_gpu`) |
+| `chatbot ingest` chạy được **nhiều tệp** rồi mới tự thoát, log dừng ở một tệp, không có `LỖI`, `SẬP` hay `Kết thúc` | Cả tiến trình chính bị tắt. Khi `PDF_DEVICE=cuda` mà không đặt trần VRAM thì nghi tràn VRAM (đã gặp 23/12/2026, chưa chứng minh được) | Chạy lại `chatbot ingest`: các tệp đã xong được bỏ qua, nạp tiếp từ chỗ dừng. Đặt `PDF_GPU_MAX_GB` (mục 7.2, "VRAM khi đọc PDF bằng GPU") |
+| Một câu hỏi bỗng chờ ~20 phút rồi cảnh báo "Reranker lỗi (ReadTimeout)" | **Laptop ngủ giữa chừng** (gập nắp) – xem 12.2 | Đặt "gập nắp: Do nothing" khi cắm sạc; hoặc chạy embedding/rerank trên máy luôn bật (không phải laptop) |
 
 ### 12.1. Cảnh báo khi chạy `chatbot ingest`
 
@@ -1936,6 +2090,7 @@ Các thông báo dưới đây **không phải lỗi**: tệp vẫn được n�
 
 ```powershell
 chatbot ingest --match ".xlsx" --force     # chỉ các tệp Excel (.xlsx)
+# Chỉ các tệp có ".xlsm" trong tên, và nạp lại dù nội dung tệp không đổi
 chatbot ingest --match ".xlsm" --force
 ```
 
@@ -1959,10 +2114,11 @@ Phần mềm **không chặn được việc ngủ khi gập nắp**. Nếu lapt
 # Control Panel › Power Options › "Choose what closing the lid does" › Plugged in: Do nothing
 # hoặc bằng lệnh:
 powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0
+# Áp dụng ngay thiết lập vừa ghi (không chạy thì phải chờ lần đổi chế độ nguồn sau)
 powercfg /setactive SCHEME_CURRENT
 ```
 
-Lâu dài: chạy embedding/rerank (và API) trên máy remote – mục 6.
+Lâu dài: chạy embedding/rerank (và API) trên máy luôn bật – mục 6.
 
 Tự kiểm tra: Event Viewer › Windows Logs › System, lọc nguồn *Kernel-Power* (ID 506/507) quanh thời điểm chậm; hoặc trong `logs\<ngày>\*-server.log` thấy dòng `launch_slot_` rồi im lặng lâu.
 
@@ -1974,7 +2130,7 @@ Mỗi tệp trong `src/chatbot/` có chú thích đầu tệp giải thích vai 
 
 | Tệp | Vai trò | Sửa khi |
 | --- | --- | --- |
-| `config.py` | Đọc `.env` (pydantic-settings); chọn URL/model embedding theo `EMBED_TARGET`; tên collection | Thêm biến cấu hình |
+| `config.py` | Đọc `.env` (pydantic-settings); URL/model embedding, rerank (`EMBED_URL`... – kiểu cũ `EMBED_TARGET` vẫn đọc được); tên collection | Thêm biến cấu hình |
 | `schema.py` | `Chunk`: một đoạn tài liệu + metadata (tệp, trang, sheet, phòng ban) | Thêm thông tin cho mỗi đoạn |
 | `cli.py` | Các lệnh `chatbot ...` | Thêm lệnh |
 | `logfiles.py` | Nhật ký `logs\<ngày>\<lệnh>.log`, faulthandler (dấu vết khi sập), xoá log cũ | |
@@ -2019,6 +2175,7 @@ Mỗi tệp trong `src/chatbot/` có chú thích đầu tệp giải thích vai 
 Kiểm thử tự động (không cần Strata, SQL Server hay GPU – mọi thứ bên ngoài đều được giả lập):
 
 ```powershell
+# Chạy mọi bài kiểm thử trong tests\; -q = in gọn. Đạt khi dòng cuối là "N passed", không có "failed"
 .\.venv\Scripts\pytest -q
 ```
 
@@ -2029,6 +2186,6 @@ Kiểm thử tự động (không cần Strata, SQL Server hay GPU – mọi th�
 1. Mở rộng bộ câu hỏi đánh giá lên 100–150 câu (có câu tiếng Anh/Nhật và câu không có trong tài liệu), hiệu chỉnh `RERANK_MIN_SCORE`.
 2. Bật `--vision` cho Strata để Qwen4 đọc lại các trang scan khó/sơ đồ.
 3. Câu hỏi tính toán trên Excel nhiều tháng ("tổng OT cả năm"): nạp bảng OT vào SQL Server để agent SQL tính.
-4. Chuyển embedding/rerank và API sang máy remote, CSDL hội thoại sang SQL Server luôn bật (mục 6.3).
+4. Chuyển embedding/rerank và API sang máy luôn bật, CSDL hội thoại sang SQL Server luôn bật (mục 6.3).
 5. Qdrant server + nạp tài liệu theo lịch hằng đêm (mục 6.4, 6.6, 6.7).
 6. Chuyển `APP_AUTH_METHOD=procedure` với login `chatbot_auth` (mục 5.4), đặt `RAG_API_KEY`, HTTPS khi dùng rộng (mục 11).

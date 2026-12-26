@@ -1,0 +1,11 @@
+# .gitattributes – Quy định kiểu xuống dòng của các tệp chạy trên máy Linux.
+#
+# VÌ SAO CẦN: Git trên Windows thường tự đổi xuống dòng kiểu Linux (LF) thành kiểu Windows
+# (CRLF) khi lấy tệp về. Các tệp dưới đây được chép từ máy Windows sang máy Linux để chạy;
+# có CRLF thì .env dễ bị hiểu sai giá trị (khoá API thừa một ký tự ẩn -> lỗi 401), còn
+# script và dịch vụ systemd có thể không chạy được.
+#
+# "text eol=lf" = Git luôn ghi các tệp này ra đĩa bằng LF, trên mọi máy.
+# "**"          = mọi tệp ở mọi cấp thư mục con.
+deploy/linux_embedding/** text eol=lf
+deploy/linux_strata/**    text eol=lf

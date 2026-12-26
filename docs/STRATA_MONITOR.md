@@ -1,6 +1,8 @@
 # Đọc màn hình Monitor của Strata
 
-> Chuyển từ bộ cài Qwen4 (`phuong-an-A-strata/DOC-MAN-HINH-MONITOR.md`). Các lệnh chạy trong thư mục bộ script trên máy Linux (`cd ~/chatbot-strata`), xem [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md).
+> Chuyển từ bộ cài Qwen4 (`phuong-an-A-strata/DOC-MAN-HINH-MONITOR.md`). Các lệnh chạy trong thư mục bộ script trên **máy chạy Qwen4** (`cd ~/chatbot-strata`), xem [HUONG_DAN_STRATA_LINUX.md](HUONG_DAN_STRATA_LINUX.md).
+>
+> **Máy chạy Qwen4** là máy Linux đang chạy Strata, trong tài liệu này còn gọi là "máy chủ" hay "máy này". Địa chỉ `172.16.34.102` **chỉ là ví dụ**: thay bằng IP thật của máy đó (gõ `hostname -I` trên máy để xem).
 
 Tài liệu giải thích từng ô trên màn hình Monitor của Strata, con số nào là bình thường trên máy này, và cách dùng Monitor để tìm nguyên nhân khi mô hình chậm hay lỗi. Các số liệu mẫu lấy từ máy chủ thật (RTX 4500 Ada 24 GB, Qwen4-35B-A3B gói Balanced, context 64K), đo ngày 15/12/2026.
 
@@ -11,7 +13,7 @@ Tài liệu giải thích từng ô trên màn hình Monitor của Strata, con s
 | Cách | Địa chỉ / lệnh | Ghi chú |
 | --- | --- | --- |
 | Trình duyệt, trên máy chủ | `http://127.0.0.1:8068/#monitor` | Dán API key trong mục `About` |
-| Trình duyệt, máy khác trong LAN | `http://172.16.34.102:8068/#monitor` | Chỉ khi đã bật `lan_on.py` |
+| Trình duyệt, máy khác trong LAN | `http://<IP máy chạy Qwen4>:8068/#monitor` (ví dụ `http://172.16.34.102:8068/#monitor`) | Chỉ khi đã bật `lan_on.py`: mặc định Strata không nhận kết nối từ máy khác |
 | Terminal trên máy chủ | `sudo python3 monitor.py` | Thoát bằng `q`, Strata vẫn chạy |
 
 Trang web có 3 thẻ: **Chat** (hỏi thử mô hình), **Monitor** (tài liệu này), **About** (Dán API Key).
@@ -116,7 +118,7 @@ Phần trăm thời gian GPU đang tính. **0% khi Idle** là đúng. Khi đang 
 8,196 experts cached     ← số expert đang nằm sẵn trên "kệ bếp"
 ```
 
-Strata cố ý dùng hết VRAM còn trống làm expert cache. Trên máy có giao diện desktop, desktop đã chiếm khoảng 2,1 GB. Nếu chạy máy không giao diện, số expert cache sẽ tăng (xem `HUONG-DAN-LINUX.md`, mục 14).
+Strata cố ý dùng hết VRAM còn trống làm expert cache. Trên máy có giao diện desktop, desktop đã chiếm khoảng 2,1 GB. Nếu chạy máy không giao diện, số expert cache sẽ tăng (xem [HUONG_DAN_STRATA_LINUX.md, mục 14](HUONG_DAN_STRATA_LINUX.md#14-vram-và-màn-hình)).
 
 ### 3.6. Ô GPU temp và Power
 
@@ -215,7 +217,8 @@ Bên gọi đặt `max_tokens` quá nhỏ. Khi bật suy nghĩ, phần nghĩ cũ
 ### Tình huống 4: Model state là `Unloaded` hoặc `Error`
 
 ```bash
-cd ~/Desktop/Project/Qwen4
+# Vào thư mục bộ script trên máy chạy Qwen4
+cd ~/chatbot-strata
 sudo python3 status.py                                     # trạng thái và log
 sudo tail -n 100 /opt/ai/.local/state/strata/launch/balanced-64k.engine.log    # log của engine
 sudo python3 restart.py                                    # nạp lại
@@ -263,12 +266,12 @@ Lần đo sau (sau `tune.py`, đổi context, hoặc nâng cấp Strata), chạy
 | --- | --- | --- |
 | VRAM 23+/24 GB | Expert cache dùng hết VRAM trống | Không làm gì, đúng thiết kế |
 | Decode 80–90 t/s | Bình thường | — |
-| Decode dưới 50 t/s, hit rate thấp | Thiếu expert trên GPU | Chờ cache thích nghi; nếu kéo dài, xem mục 6 và mục 14 của `HUONG-DAN-LINUX.md` |
+| Decode dưới 50 t/s, hit rate thấp | Thiếu expert trên GPU | Chờ cache thích nghi; nếu kéo dài, so với mục 6 và xem [HUONG_DAN_STRATA_LINUX.md, mục 14](HUONG_DAN_STRATA_LINUX.md#14-vram-và-màn-hình) |
 | Prefill avg khoảng 200 sau vài câu ngắn | Do prompt ngắn | Không làm gì |
 | Queued kéo dài | Nhiều người dùng cùng lúc | Giảm tải, hoặc tắt suy nghĩ cho câu hỏi đơn giản |
 | REUSED luôn 0 trong hội thoại dài | Ứng dụng thay đổi phần đầu prompt | Giữ system prompt cố định |
 | Context fill gần 100% | Sắp vượt 64K token | Mở hội thoại mới |
 | Disk read cao khi đang trả lời | RAM không đủ chứa mô hình | Kiểm tra `free -h`, đóng ứng dụng tốn RAM |
 | GPU temp trên 85 °C | Nóng | Kiểm tra quạt, luồng gió |
-| Power luôn 210 W | Chạm giới hạn công suất | Chấp nhận, hoặc xem lại `--power-limit` |
+| Power luôn 210 W | Chạm giới hạn công suất | Chấp nhận, hoặc xem lại `GIOI_HAN_CONG_SUAT_W` trong `config.py` BƯỚC 3 (bộ script `~/chatbot-strata`) |
 | Unloaded / Error | Mô hình không phục vụ | Mục 5, tình huống 4 |

@@ -5,6 +5,8 @@ key_show.py – In API key Strata đang dùng (đọc /opt/ai/config/strata.env)
 
 Chỉ in đúng một dòng là key, nên dùng được để nạp vào biến môi trường:
     export STRATA_API_KEY="$(sudo python3 key_show.py)"
+      $( ... ) = chạy lệnh bên trong rồi lấy chữ nó in ra; export = đặt thành biến môi trường để
+      các lệnh gõ sau trong cùng cửa sổ dùng được. Đóng cửa sổ là mất, key không lưu ở đâu cả.
 Key này phải GIỐNG dòng API_KEY=... trong .env của chatbot.
 Không chép key vào mã nguồn hay commit lên git.
 """

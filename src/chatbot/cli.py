@@ -76,11 +76,13 @@ def cmd_check(_args) -> int:
     from chatbot.index.store import VectorStore
 
     run("Qwen4 (Strata)", lambda: LLMClient().health(),
-        "Kiểm tra máy Ubuntu đang bật Strata, LLM_BASE_URL và API_KEY trong .env")
+        "Kiểm tra máy chạy Qwen4 đang bật Strata, LLM_BASE_URL và API_KEY trong .env")
     run("Embedding", lambda: EmbedderClient().health(),
-        "Chạy .venv\\Scripts\\python scripts\\model_servers\\start.py trên máy EMBED_TARGET (local/remote)")
+        f"Chạy scripts\\model_servers\\start.py trên máy có server embedding ({settings.where(settings.embed_url)}, "
+        "EMBED_URL trong .env), hoặc sửa EMBED_URL trỏ đúng máy đó")
     run("Rerank", lambda: RerankerClient().health(),
-        "Như trên; hoặc đặt RERANK_ENABLED=false để tạm chạy không rerank")
+        f"Chạy start.py trên máy có server rerank ({settings.where(settings.rerank_url)}, RERANK_URL); "
+        "hoặc đặt RERANK_ENABLED=false để tạm chạy không rerank")
     if settings.pdf_device != "cpu":
         def pdf_gpu() -> dict:
             """PDF_DEVICE=cuda/auto: torch có thật sự dùng được GPU không (không thì ingest tự quay về CPU)."""
@@ -103,7 +105,7 @@ def cmd_check(_args) -> int:
         return {"collection": store.collection, "points": store.count()}
 
     run("Qdrant", qdrant_check,
-        "Chế độ local: tắt giao diện/tiến trình khác đang mở data/qdrant. Server: kiểm tra QDRANT_URL. "
+        "Qdrant lưu tệp (QDRANT_URL trống): tắt giao diện/tiến trình khác đang mở data/qdrant. Server: kiểm tra QDRANT_URL. "
         "Lần đầu (chưa nạp) thì báo thiếu collection là bình thường: chạy 'chatbot ingest'")
     if settings.sql_enabled:
         from chatbot.sql.db import health as sql_health
@@ -117,8 +119,9 @@ def cmd_check(_args) -> int:
     if settings.api_auth_mode == "app_session":
         from chatbot.api.auth import check_connection
         run("Xác thực app desktop", check_connection,
-            "Kiểm tra APP_AUTH_SERVER/DB/USER/PASSWORD; login cần quyền SELECT AuthSessions+Users "
-            "(APP_AUTH_METHOD=query) hoặc EXECUTE procedure (=procedure). Xem docs/HUONG_DAN.md, mục App desktop")
+            "Kiểm tra APP_AUTH_SERVER/DB/USER/PASSWORD; CSDL của app cần có procedure tra token và login có quyền "
+            "EXECUTE (APP_AUTH_METHOD=procedure), hoặc quyền SELECT AuthSessions+Users (=query). "
+            "Xem docs/HUONG_DAN.md, mục 5.4")
     return 0 if ok_all else 1
 
 

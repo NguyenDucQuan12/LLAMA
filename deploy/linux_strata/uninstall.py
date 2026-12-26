@@ -14,6 +14,8 @@ from pathlib import Path
 from common import AI_ROOT, UNITS, need_root, ok, run, systemctl
 
 need_root()
+# systemctl disable --now <dịch vụ> = tắt tự chạy khi bật máy (disable) VÀ dừng ngay (--now).
+# Xoá tệp unit xong phải "daemon-reload" để systemd đọc lại danh sách, quên dịch vụ đã xoá.
 for unit in reversed(UNITS):          # timer/watchdog trước, rồi strata, exporter
     systemctl("disable", "--now", unit, check=False)
     Path("/etc/systemd/system", unit).unlink(missing_ok=True)

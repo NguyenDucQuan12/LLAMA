@@ -1,7 +1,8 @@
 """
 bench_embed.py – Đo tốc độ server embedding và ước tính thời gian nạp tài liệu.
 
-Chạy trên máy Linux, trong thư mục chứa docker-compose.yml, SAU khi "docker compose up -d":
+Chạy trên máy chạy embedding (Linux), trong thư mục chứa docker-compose.yml, SAU khi
+"docker compose up -d" (script đọc khoá trong .env nằm cạnh nó):
 
     python3 bench_embed.py
 
@@ -13,14 +14,14 @@ CHUNK_MAX_TOKENS=512, BATCH_SIZE=16), đo thời gian rồi in:
 Chỉ dùng thư viện có sẵn của Python 3, không cần cài thêm gì.
 
 Lưu ý: số này chỉ là thời gian EMBEDDING. Tổng thời gian "chatbot ingest" còn có
-đọc tệp + OCR trên máy Windows chạy lệnh nạp.
+đọc tệp + OCR trên máy nạp (máy gõ lệnh "chatbot ingest"), thường lâu hơn nhiều.
 """
 
 # =============================================================================
 # CẤU HÌNH – sửa nếu cần
 # =============================================================================
 URL = "http://127.0.0.1:8001/v1/embeddings"   # server embedding trong docker-compose
-SO_DOAN = 1812        # số đoạn cần nạp ("chatbot status" trên máy Windows cho biết số hiện có)
+SO_DOAN = 1812        # số đoạn cần nạp ("chatbot status" trên máy nạp cho biết số hiện có)
 SO_LO_DO = 3          # số lô đo; lô đầu thường chậm hơn (khởi động) nên không tính
 DOAN_MOI_LO = 16      # giống BATCH_SIZE của chatbot (src/chatbot/clients/embedder.py)
 # =============================================================================

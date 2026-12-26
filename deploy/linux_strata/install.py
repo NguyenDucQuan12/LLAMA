@@ -46,7 +46,7 @@ def install_strata() -> None:
     log(f"Nên đọc trước khi chạy (mở terminal khác):  sudo less {inst}")
     if not confirm(f"Chạy script cài Strata dưới user {SVC_USER}?"):
         die("Đã dừng theo lựa chọn của bạn.")
-    as_svc(["sh", str(inst)])
+    as_svc(["sh", str(inst)])      # sh <tệp> = chạy script cài, dưới user dịch vụ (không phải root)
     if not strata_installed():
         die(f"Không thấy {STRATA} sau khi cài. Xem log ở trên.")
     ok(f"Strata: {strata_version()}")
@@ -69,6 +69,8 @@ def install_config() -> None:
     if not RUN_DEFAULTS.exists():
         RUN_DEFAULTS.parent.mkdir(parents=True, exist_ok=True)
         # /opt/ai/.config và /opt/ai/.config/strata vừa tạo bằng root -> trả về cho aisvc
+        # (chown -R user:nhóm <thư mục> = đổi chủ của thư mục và mọi thứ bên trong; để root làm chủ
+        # thì Strata chạy dưới aisvc không ghi được cấu hình của nó)
         run(["chown", "-R", f"{SVC_USER}:{SVC_USER}", str(AI_ROOT / ".config")])
         install_file(HERE / "config" / "run-defaults.json", RUN_DEFAULTS, 0o644)
         ok(f"Đã ghi {RUN_DEFAULTS} (temperature 0.7: tránh lỗi tool call bị bỏ qua ở 1.0)")
@@ -100,8 +102,10 @@ def main() -> None:
     if cfg.CAI_EXPORTER:
         ensure_exporter_venv()
         install_unit("strata-exporter.service")
+    # Vừa chép tệp dịch vụ mới: systemd phải đọc lại (daemon-reload) mới biết, nếu không vẫn chạy bản cũ
     run(["systemctl", "daemon-reload"])
     if cfg.CAI_EXPORTER:
+        # enable = tự chạy khi bật máy; restart = chạy ngay với script vừa cập nhật
         systemctl("enable", "strata-exporter.service")
         systemctl("restart", "strata-exporter.service")
 

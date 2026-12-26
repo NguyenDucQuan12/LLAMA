@@ -1,130 +1,143 @@
 """
 =============================================================================
- config.py – CẤU HÌNH cho 3 script chạy server embedding/rerank
+ config.py – CẤU HÌNH server embedding/rerank chạy trên MÁY NÀY
 =============================================================================
  Đây là tệp DUY NHẤT cần sửa. Ba script đều đọc cấu hình từ đây:
 
      scripts\\model_servers\\setup.py   tải llama-server.exe + model (MỘT lần mỗi máy)
-     scripts\\model_servers\\start.py   chạy server embedding và/hoặc rerank (mỗi lần bật máy)
+     scripts\\model_servers\\start.py   chạy server (mỗi lần bật máy)
      scripts\\model_servers\\stop.py    tắt các server đang chạy
 
- Làm theo thứ tự BƯỚC 1 -> BƯỚC 4 bên dưới. Thường chỉ cần BƯỚC 1 (chọn máy);
- các bước sau đã có giá trị mặc định hợp lý.
+ Chạy script bằng Python trong môi trường ảo của dự án, đứng ở thư mục dự án, ví dụ:
+     .venv\\Scripts\\python scripts\\model_servers\\start.py
+ (gõ ".venv\\Scripts\\python" thay cho "python" để chắc chắn dùng đúng bản Python đã cài đủ
+ thư viện của dự án, không phải Python chung của máy). Sửa tệp này xong thì chạy stop.py rồi
+ start.py: server đang chạy không tự đọc lại cấu hình.
+
+ ĐỌC TRƯỚC – BA CÂU HỎI ĐỘC LẬP CHO MỖI SERVER (embedding, rerank)
+ -----------------------------------------------------------------
+ Chatbot cần 2 server: EMBEDDING (biến chữ thành vector để tìm) và RERANK (chấm
+ lại mức liên quan). Mỗi server trả lời RIÊNG 3 câu hỏi, không phụ thuộc nhau:
+
+   1. Server chạy ở MÁY NÀO?   -> quyết định ĐỊA CHỈ chatbot gọi (EMBED_URL /
+                                  RERANK_URL trong .env của MÁY CHẠY CHATBOT):
+        cùng máy với chatbot : http://127.0.0.1:<cổng>/v1
+        máy khác             : http://<IP máy chạy server>:<cổng>/v1
+
+   2. AI được gọi server?       -> CHO_MAY_KHAC_GOI dưới đây (máy chạy server):
+        chỉ chatbot trên CHÍNH máy này gọi    : False (nghe 127.0.0.1 – an toàn nhất)
+        chatbot ở MÁY KHÁC cũng cần gọi tới   : True  (nghe 0.0.0.0 + mở tường lửa)
+
+   3. Model CỠ NÀO?             -> "SIZE" dưới đây, chọn theo GPU của máy chạy server
+
+ Ví dụ:
+   - Một máy mạnh chạy CẢ chatbot lẫn 2 server: máy đó bật cả EMBED và RERANK,
+     SIZE "4B", CHO_MAY_KHAC_GOI False; .env ghi 127.0.0.1 cho cả hai.
+   - Embedding chạy ở máy khác (ví dụ một máy Linux), rerank chạy cùng máy chatbot:
+     máy chatbot chỉ bật RERANK (CHAY True), EMBED CHAY False;
+     .env: EMBED_URL=http://<IP máy chạy embedding>:8001/v1 (ví dụ http://172.16.34.102:8001/v1),
+           RERANK_URL=http://127.0.0.1:8002/v1.
+     Chỉ đổi ĐỊA CHỈ của đúng server chạy ở máy khác.
+
+ Các IP trong tệp này (172.16.34.102, 172.16.34.250) CHỈ LÀ VÍ DỤ: thay bằng IP thật. Xem IP:
+ gõ "ipconfig" trên Windows, "hostname -I" trên Linux. Tên gọi từng máy ("máy chạy embedding",
+ "máy hỏi đáp"...): docs\\HUONG_DAN.md, "Quy ước tên máy và địa chỉ".
+
+ Ba thứ phải KHỚP giữa máy chạy server và .env của máy chạy chatbot:
+   cổng (PORT ↔ số cổng trong URL), cỡ model (SIZE ↔ tên model), khoá (API_KEY ↔ EMBED_API_KEY).
+
+ Làm theo thứ tự BƯỚC 1 -> BƯỚC 4. Thường chỉ cần BƯỚC 1 (chọn máy).
 =============================================================================
 """
 
 # =============================================================================
-# BƯỚC 1 – CHỌN MÁY ĐANG CHẠY SCRIPT
+# BƯỚC 1 – MÁY ĐANG CHẠY SCRIPT LÀ MÁY NÀO
 # =============================================================================
-# Giá trị là một "tên" trong CAU_HINH_MAY ở BƯỚC 2:
-#   "local"  : laptop RTX 2050 4 GB – model 0.6B, chỉ phục vụ chatbot chạy trên chính laptop
-#   "remote" : máy để bàn 172.16.34.250 – model 4B, phục vụ máy khác qua mạng
-# Khớp với EMBED_TARGET trong .env của máy chạy chatbot (local / remote).
-CHON_MAY = "local"
+# Giá trị là một tên trong CAU_HINH_MAY ở BƯỚC 2. Mỗi tên là MỘT MÁY THẬT, nên chép
+# cả dự án sang máy khác thì chỉ cần đổi dòng này.
+#   "laptop"  : máy phát triển (laptop, RTX 2050 4 GB)
+#   "may_250" : máy hỏi đáp, kiêm máy nạp và máy chạy rerank (máy để bàn, RTX 3060 12 GB)
+# Tên khối chỉ là NHÃN để chọn, KHÔNG phải địa chỉ: "may_250" là tên đặt từ trước, đổi IP
+# máy đó cũng không cần sửa. Muốn đổi tên thì sửa cả ở đây lẫn trong CAU_HINH_MAY.
+# Máy mới: chép một khối trong CAU_HINH_MAY, đặt tên mới, sửa rồi ghi tên đó ở đây.
+MAY_NAY = "laptop"
 
 
 # =============================================================================
-# BƯỚC 2 – (tuỳ chọn) SỬA THÔNG SỐ CỦA MÁY ĐÃ CHỌN
+# BƯỚC 2 – THÔNG SỐ TỪNG MÁY
 # =============================================================================
-# Mỗi máy là một dict. Các khoá đánh số theo thứ tự nên cân nhắc:
+# Mỗi máy gồm 2 thông số chung + 2 khối "EMBED", "RERANK" (mỗi server một khối):
 #
-#  1. "SIZE"        Cỡ model Qwen3-Embedding / Qwen3-Reranker.
-#                   "0.6B" : nhẹ (~0,6 GB/model), hợp GPU 4 GB.
-#                   "4B"   : chính xác hơn (~4,3 GB/model), cần GPU >= 12 GB.
-#                   "8B"   : chính xác nhất (~8 GB/model), cần GPU >= 20 GB.
-#                   ĐỔI SIZE = đổi model embedding -> phải "chatbot ingest" lại
-#                   (vector của các cỡ khác nhau không so sánh được).
+# Chung cho máy:
+#  "CHO_MAY_KHAC_GOI"  Câu hỏi 2 ở trên. False -> nghe 127.0.0.1 ; True -> nghe 0.0.0.0
+#                      (start.py in lệnh mở tường lửa cho các cổng đang chạy).
+#  "BACKEND"           Bản llama.cpp cần tải (chỉ dùng ở setup.py):
+#                      "cuda" : card NVIDIA (nhanh nhất) · "vulkan" : AMD/Intel · "cpu" : không GPU.
 #
-#  2. "BACKEND"     Bản llama.cpp cần tải (chỉ dùng ở setup):
-#                   "cuda"   : card NVIDIA (nhanh nhất).
-#                   "vulkan" : card AMD / Intel.
-#                   "cpu"    : không có GPU.
-#
-#  3. "LISTEN_HOST" Server nhận kết nối từ đâu:
-#                   "127.0.0.1" : chỉ chính máy chạy server gọi được (an toàn nhất).
-#                   "0.0.0.0"   : máy khác trong mạng cũng gọi được (máy remote),
-#                                 cần mở tường lửa (start sẽ in lệnh hướng dẫn).
-#
-#  4. "EMBED_PORT"  Cổng server embedding. Phải khớp LOCAL_/REMOTE_EMBED_URL trong .env
-#  5. "RERANK_PORT" Cổng server rerank.    Phải khớp LOCAL_/REMOTE_RERANK_URL trong .env
-#
-#  6. "EMBED_DEVICE"  Server EMBEDDING chạy bằng gì:   "gpu" | "cpu"
-#  7. "RERANK_DEVICE" Server RERANK chạy bằng gì:      "gpu" | "cpu"
-#                   "gpu" : dùng card đồ hoạ (cần BACKEND "cuda" hoặc "vulkan").
-#                   "cpu" : KHÔNG đụng tới GPU (0 MB VRAM) – khi GPU đã đầy hoặc
-#                           dành cho việc khác. Chậm hơn GPU rất nhiều.
-#                   Hai server chọn riêng được, ví dụ embedding "gpu" + rerank "cpu".
-#                   Đo trên laptop (embedding 0.6B, 32 đoạn ~580 token, 17/12/2026):
-#                       gpu, GPU_LAYERS 99 : 2,6 giây   VRAM ~1,4 GB
-#                       gpu, GPU_LAYERS 0  : 5,2 giây   VRAM ~0,35 GB  (tiết kiệm VRAM)
-#                       cpu                : 91  giây   VRAM 0
-#                   Đổi gpu <-> cpu KHÔNG cần nạp lại tài liệu (cùng model, vector như nhau).
-#
-#  8. "GPU_LAYERS"  Chỉ dùng khi DEVICE = "gpu": số lớp model đặt trong VRAM.
-#                   99 = tất cả (nhanh nhất).
-#                   0  = model nằm ở RAM, GPU chỉ giúp tính -> tốn ít VRAM nhất (~0,35 GB
-#                        với 0.6B) mà vẫn nhanh gấp ~17 lần CPU. Dùng khi GPU gần đầy.
-#                   Số ở giữa (ví dụ 14) = chia một phần lên GPU.
-#
-#  9. "CPU_THREADS" Chỉ dùng khi DEVICE = "cpu": số luồng CPU cho mỗi server.
-#                   0 = để llama-server tự chọn (thường tốt nhất).
-#                   Đặt số cụ thể để chừa CPU cho việc khác, ví dụ 8. Nếu cả 2 server
-#                   đều "cpu" thì tổng số luồng nên <= số luồng của máy.
-#
-# 10. "CONTEXT"     Số token tối đa của MỘT lần xử lý. Phải lớn hơn đoạn văn dài
-#                   nhất (chatbot chia đoạn tối đa ~1000 token).
-#                   4096 : mặc định (2 server 0.6B dùng ~2,8 GB VRAM).
-#                   8192 : nếu GPU dư bộ nhớ.   2048 : nếu GPU báo thiếu bộ nhớ.
-#
-# 11. "CHAY_SERVER" Chạy server nào trên máy này:
-#                   "ca_hai" : embedding + rerank (mặc định, như trước).
-#                   "rerank" : CHỈ rerank. Dùng khi embedding đã chạy chỗ khác, ví dụ
-#                              trên Linux 172.16.34.102 (docs\HUONG_DAN_EMBEDDING_LINUX.md):
-#                              máy hỏi đáp vẫn cần rerank, nhưng không cần embedding riêng
-#                              -> tiết kiệm ~0,7 GB VRAM (0.6B) / ~4,5 GB (4B).
-#                   "embed"  : CHỈ embedding (rerank chạy ở máy khác hoặc RERANK_ENABLED=false).
-#                   Máy CHỈ NẠP tài liệu (chatbot ingest) mà embedding ở Linux thì không
-#                   cần chạy start.py: lúc nạp chatbot KHÔNG dùng rerank.
-#                   setup.py chỉ tải model của server được chọn; stop.py luôn tắt cả hai
-#                   (kể cả server đã chạy từ trước khi đổi khoá này).
+# Trong mỗi khối "EMBED" / "RERANK":
+#  "CHAY"        True = chạy server này trên máy này. False = không chạy (server đó ở máy
+#                khác – sửa URL trong .env của chatbot – hoặc RERANK_ENABLED=false).
+#                setup.py chỉ tải model của server có CHAY True; stop.py luôn tắt cả hai.
+#  "SIZE"        Cỡ model Qwen3-Embedding / Qwen3-Reranker (câu hỏi 3):
+#                "0.6B" : ~0,6 GB/model, hợp GPU 4 GB.
+#                "4B"   : chính xác hơn, ~4,3 GB/model, cần GPU >= 12 GB (hoặc CPU, chậm).
+#                "8B"   : chính xác nhất, ~8 GB/model, cần GPU >= 20 GB.
+#                Embedding và rerank chọn cỡ RIÊNG được.
+#                ĐỔI CỠ EMBEDDING = đổi model -> phải "chatbot ingest" lại (vector các cỡ
+#                không so sánh được). Đổi cỡ rerank thì KHÔNG cần nạp lại.
+#  "PORT"        Cổng server. Phải khớp số cổng trong EMBED_URL / RERANK_URL của .env.
+#                Mặc định embedding 8001, rerank 8002.
+#  "DEVICE"      "gpu" : dùng card đồ hoạ (cần BACKEND "cuda" hoặc "vulkan").
+#                "cpu" : KHÔNG đụng tới GPU (0 MB VRAM) – khi GPU đã đầy. Chậm hơn nhiều.
+#                Đo trên laptop (embedding 0.6B, 32 đoạn ~580 token, 17/12/2026):
+#                    gpu, GPU_LAYERS 99 : 2,6 giây   VRAM ~1,4 GB
+#                    gpu, GPU_LAYERS 0  : 5,2 giây   VRAM ~0,35 GB  (tiết kiệm VRAM)
+#                    cpu                : 91  giây   VRAM 0
+#                Đổi gpu <-> cpu KHÔNG cần nạp lại tài liệu (cùng model, vector như nhau).
+#  "GPU_LAYERS"  Chỉ khi DEVICE "gpu": số lớp model đặt trong VRAM. 99 = tất cả (nhanh nhất);
+#                0 = model ở RAM, GPU chỉ giúp tính (ít VRAM nhất, vẫn nhanh ~17 lần CPU).
+#  "CPU_THREADS" Chỉ khi DEVICE "cpu": số luồng CPU. 0 = llama-server tự chọn.
+#  "CONTEXT"     Số token tối đa của MỘT lần xử lý, phải lớn hơn đoạn văn dài nhất
+#                (chatbot chia đoạn tối đa ~1000 token). 4096 mặc định; 8192 nếu GPU dư;
+#                2048 nếu GPU báo thiếu bộ nhớ.
 CAU_HINH_MAY = {
-    "local": {
-        "SIZE": "0.6B",              # 1
-        "BACKEND": "cuda",           # 2
-        "LISTEN_HOST": "127.0.0.1",  # 3
-        "EMBED_PORT": 8001,          # 4
-        "RERANK_PORT": 8002,         # 5
-        "EMBED_DEVICE": "gpu",       # 6  "gpu" | "cpu"
-        "RERANK_DEVICE": "gpu",      # 7  "gpu" | "cpu"
-        "GPU_LAYERS": 99,            # 8
-        "CPU_THREADS": 0,            # 9  0 = tự chọn
-        "CONTEXT": 4096,             # 10
-        "CHAY_SERVER": "rerank",     # 11 "ca_hai" | "rerank" | "embed" – embedding đang ở Linux
+    # MÁY PHÁT TRIỂN (laptop): chạy chatbot để thử. Embedding nằm ở máy chạy embedding (máy Linux,
+    # docs\HUONG_DAN_EMBEDDING_LINUX.md) nên máy này chỉ chạy rerank cho chính nó.
+    #   .env của máy này: EMBED_URL=http://<IP máy chạy embedding>:8001/v1   (ví dụ 172.16.34.102)
+    #                     RERANK_URL=http://127.0.0.1:8002/v1               (rerank cùng máy)
+    "laptop": {
+        "CHO_MAY_KHAC_GOI": False,
+        "BACKEND": "cuda",
+        "EMBED": {"CHAY": False, "SIZE": "0.6B", "PORT": 8001, "DEVICE": "gpu",
+                  "GPU_LAYERS": 99, "CPU_THREADS": 0, "CONTEXT": 4096},
+        "RERANK": {"CHAY": True, "SIZE": "0.6B", "PORT": 8002, "DEVICE": "gpu",
+                   "GPU_LAYERS": 99, "CPU_THREADS": 0, "CONTEXT": 4096},
     },
-    "remote": {
-        "SIZE": "4B",                # 1
-        "BACKEND": "cuda",           # 2
-        "LISTEN_HOST": "0.0.0.0",    # 3  máy khác (laptop) gọi vào qua mạng
-        "EMBED_PORT": 8001,          # 4
-        "RERANK_PORT": 8002,         # 5
-        "EMBED_DEVICE": "gpu",       # 6  "gpu" | "cpu"
-        "RERANK_DEVICE": "gpu",      # 7  "gpu" | "cpu"
-        "GPU_LAYERS": 99,            # 8
-        "CPU_THREADS": 0,            # 9  0 = tự chọn
-        "CONTEXT": 4096,             # 10
-        "CHAY_SERVER": "ca_hai",     # 11 "ca_hai" | "rerank" | "embed"
+    # MÁY HỎI ĐÁP: chạy "chatbot api" + rerank 4B. Embedding 4B nằm ở máy chạy embedding (Linux).
+    # CHO_MAY_KHAC_GOI True để máy phát triển cũng gọi được rerank 4B của máy này
+    # (.env của máy phát triển: RERANK_URL=http://<IP máy này>:8002/v1, ví dụ 172.16.34.250).
+    # Nếu chỉ chatbot trên chính máy này dùng rerank thì đặt False cho an toàn hơn.
+    # Muốn máy này tự chạy cả embedding: đặt EMBED "CHAY": True, chạy setup.py (tải model) rồi
+    # start.py, và sửa EMBED_URL trong .env thành http://127.0.0.1:8001/v1.
+    "may_250": {
+        "CHO_MAY_KHAC_GOI": True,
+        "BACKEND": "cuda",
+        "EMBED": {"CHAY": False, "SIZE": "4B", "PORT": 8001, "DEVICE": "gpu",
+                  "GPU_LAYERS": 99, "CPU_THREADS": 0, "CONTEXT": 4096},
+        "RERANK": {"CHAY": True, "SIZE": "4B", "PORT": 8002, "DEVICE": "gpu",
+                   "GPU_LAYERS": 99, "CPU_THREADS": 0, "CONTEXT": 4096},
     },
 }
 
 
 # =============================================================================
-# BƯỚC 3 – KHOÁ API (mật khẩu để gọi 2 server)
+# BƯỚC 3 – KHOÁ API (mật khẩu để gọi server)
 # =============================================================================
-# ""  (để trống) : tự đọc dòng EMBED_API_KEY=... trong tệp .env của dự án.
-#                  Nên dùng cách này: phía chatbot cũng đọc đúng dòng đó nên luôn khớp.
-# "chuỗi khác"   : dùng đúng chuỗi này (khi máy remote không có tệp .env).
-#                  Phải GIỐNG EMBED_API_KEY trong .env của máy chạy chatbot,
-#                  nếu không chatbot sẽ bị lỗi 401.
+# ""  (để trống) : tự đọc dòng EMBED_API_KEY=... trong tệp .env của dự án trên máy này.
+#                  Nên dùng cách này khi chatbot cũng chạy trên máy này: luôn khớp.
+# "chuỗi khác"   : dùng đúng chuỗi này (khi máy chạy server không có .env).
+#                  Phải GIỐNG EMBED_API_KEY trong .env của MỌI máy chạy chatbot gọi tới,
+#                  nếu không chatbot báo lỗi 401.
 API_KEY = ""
 
 
@@ -132,10 +145,7 @@ API_KEY = ""
 # BƯỚC 4 – (ít khi cần đổi) THỜI GIAN CHỜ SERVER NẠP MODEL
 # =============================================================================
 # start.py chờ tối đa bấy nhiêu giây để mỗi server báo sẵn sàng.
-# Đã đo trên laptop (17/12/2026):
-#   - lần chạy ĐẦU TIÊN sau khi bật máy: ~90 giây (Windows khởi tạo CUDA lần đầu,
-#     log chưa in dòng nào trong lúc đó – không phải lỗi);
-#   - các lần sau: ~2 giây.
-# Model 4B/8B nạp lâu hơn; nếu hay báo "chưa sẵn sàng" thì tăng lên.
+# Đo trên laptop (17/12/2026): lần ĐẦU sau khi bật máy ~90 giây (Windows khởi tạo
+# CUDA, log chưa in gì – không phải lỗi); các lần sau ~2 giây. Model 4B/8B lâu hơn.
 # Báo "chưa sẵn sàng" KHÔNG có nghĩa server hỏng: nó vẫn chạy nền và có thể xong sau đó.
 CHO_SAN_SANG_GIAY = 180

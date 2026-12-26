@@ -1,12 +1,26 @@
 # Hướng dẫn chạy Qwen4 (Strata) trên Linux cho chatbot
 
-Tài liệu này hướng dẫn cài, chạy và vận hành **Qwen4-35B-A3B bằng Strata** trên máy Ubuntu `172.16.34.102`. Đây là model viết câu trả lời cho chatbot: chatbot (máy Windows) gọi API kiểu OpenAI của Strata qua địa chỉ `LLM_BASE_URL=http://172.16.34.102:8068/v1`.
+Tài liệu này hướng dẫn cài, chạy và vận hành **Qwen4-35B-A3B bằng Strata** trên một máy Ubuntu, trong tài liệu gọi là **máy chạy Qwen4**. Đây là model viết câu trả lời cho chatbot: chatbot (chạy trên máy Windows) gọi API kiểu OpenAI của Strata qua địa chỉ `LLM_BASE_URL=http://<IP máy chạy Qwen4>:8068/v1`.
 
 Nội dung chuyển từ bộ cài Qwen4 (`D:\8. Project\Qwen4\phuong-an-A-strata`, tệp `HUONG-DAN-LINUX.md`). Mọi script `.sh` đã được **viết lại bằng Python**, có chú thích tiếng Việt, và **không dùng tham số dòng lệnh**: muốn đổi cách chạy thì sửa biến trong `config.py`. Bộ script nằm ở `deploy\linux_strata\` trong dự án chatbot.
 
-- Máy tham chiếu: `aipc-Precision-7960-Tower` (`172.16.34.102`), user `quan`, GPU NVIDIA RTX 4500 Ada 24 GB, 125 GB RAM.
-- Các lệnh bắt đầu bằng `$` gõ trong Terminal của máy Linux (gõ trực tiếp hoặc qua `ssh quan@172.16.34.102`). Lệnh `PS>` gõ trong PowerShell trên Windows. Khi gõ, bỏ `$ ` / `PS> ` ở đầu.
+- Các lệnh bắt đầu bằng `$` gõ trong Terminal của máy chạy Qwen4 (gõ trực tiếp hoặc qua `ssh`). Lệnh `PS>` gõ trong PowerShell trên Windows. Khi gõ, bỏ `$ ` / `PS> ` ở đầu.
 - Cách đọc màn hình Monitor của Strata: [STRATA_MONITOR.md](STRATA_MONITOR.md).
+
+### Quy ước tên máy và địa chỉ
+
+Tài liệu gọi máy theo việc máy đó đang làm. **Các địa chỉ dưới đây chỉ là ví dụ**: khi làm theo, thay bằng IP thật của máy bạn (Linux: `hostname -I`, Windows: `ipconfig`).
+
+| Tên trong tài liệu | Máy này đang làm gì | Địa chỉ ví dụ |
+| --- | --- | --- |
+| **Máy chạy Qwen4** | Strata, cổng 8068. Còn gọi là "máy Linux" hay "máy chủ" trong tài liệu này | `172.16.34.102` |
+| **Máy hỏi đáp** | `chatbot api` / `chatbot ui` (Windows), gọi sang máy chạy Qwen4 | `172.16.34.250` |
+| **Máy phát triển** | Laptop viết code, giữ bản gốc của bộ script | – |
+| **Máy chạy embedding**, **máy chạy Qdrant** | Hai dịch vụ khác của chatbot (cổng 8001, 6333). Trong ví dụ này chúng nằm **chung máy** với Qwen4 | `172.16.34.102` |
+
+- `quan` là tên tài khoản Linux ví dụ, `172.16.34.0/24` là dải mạng ví dụ.
+- Chỗ ghi `<IP máy ...>` phải tự điền, bỏ cả dấu `<` `>`.
+- "**Máy đang dùng**" trong tài liệu là máy thật đã cài và đo số liệu: Dell Precision 7960 Tower, GPU NVIDIA RTX 4500 Ada 24 GB, 125 GB RAM. Máy khác thì số đo sẽ khác.
 
 ---
 
@@ -16,7 +30,7 @@ Nội dung chuyển từ bộ cài Qwen4 (`D:\8. Project\Qwen4\phuong-an-A-strat
 2. [Yêu cầu](#2-yêu-cầu)
 3. [Chép bộ script sang Linux và quy tắc chạy lệnh](#3-chép-bộ-script-sang-linux-và-quy-tắc-chạy-lệnh)
 4. [Đối chiếu script .sh cũ và .py mới](#4-đối-chiếu-script-sh-cũ-và-py-mới)
-5. [Máy .102 đang chạy bộ .sh: chuyển sang bộ Python](#5-máy-102-đang-chạy-bộ-sh-chuyển-sang-bộ-python)
+5. [Máy đã cài bằng bộ .sh cũ: chuyển sang bộ Python](#5-máy-đã-cài-bằng-bộ-sh-cũ-chuyển-sang-bộ-python)
 6. [Cài mới từ đầu (bước 0–4)](#6-cài-mới-từ-đầu-bước-04)
 7. [Nối chatbot với Strata](#7-nối-chatbot-với-strata)
 8. [Gọi mô hình qua API (thử bằng tay)](#8-gọi-mô-hình-qua-api-thử-bằng-tay)
@@ -39,22 +53,22 @@ Nội dung chuyển từ bộ cài Qwen4 (`D:\8. Project\Qwen4\phuong-an-A-strat
 ### 1.1. Chatbot và Strata nói chuyện thế nào
 
 ```
- Máy Windows (172.16.34.250 / laptop)              Máy Ubuntu 172.16.34.102
+ MÁY HỎI ĐÁP (Windows)                             MÁY CHẠY QWEN4 (Ubuntu)
  ┌──────────────────────────────┐                 ┌──────────────────────────────────────┐
  │ chatbot api / chatbot ask    │   HTTP (LAN)    │ strata.service (user aisvc)           │
  │  .env:                       │ ──────────────► │  Strata  ── Qwen4-35B-A3B Balanced    │
- │   LLM_BASE_URL=…102:8068/v1  │  Bearer API_KEY │  cổng 8068, API kiểu OpenAI /v1       │
+ │   LLM_BASE_URL=…<IP>:8068/v1 │  Bearer API_KEY │  cổng 8068, API kiểu OpenAI /v1       │
  │   LLM_MODEL=qwen4-35b-a3b-…  │ ◄────────────── │  GPU 24 GB + RAM (expert)             │
  │   API_KEY=<key Strata>       │   câu trả lời   │                                       │
  └──────────────────────────────┘                 │ strata-watchdog.timer (mỗi phút)      │
                                                   │ strata-exporter.service (:9501)       │
-                                                  │ (+ embedding CPU, Qdrant – Docker,    │
+                                                  │ (+ embedding, Qdrant – Docker,        │
                                                   │    xem HUONG_DAN_EMBEDDING_LINUX.md)  │
                                                   └──────────────────────────────────────┘
 ```
 
 - Chatbot chỉ cần **3 giá trị**: địa chỉ, tên mô hình, API key. Script `chatbot_env.py` in sẵn cả ba ([mục 7](#7-nối-chatbot-với-strata)).
-- Strata mặc định chỉ nghe `127.0.0.1` (chỉ chính máy chủ gọi được). Chatbot ở máy khác nên **phải bật LAN** bằng `lan_on.py`.
+- Strata mặc định chỉ nghe `127.0.0.1`, tức là chỉ chương trình trên chính máy đó gọi được. Chatbot nằm ở máy khác nên **phải bật LAN** bằng `lan_on.py`; quên bước này thì chatbot báo không kết nối được dù Strata vẫn chạy tốt.
 - Strata trả lời **một request mỗi lúc**. Nhiều người hỏi chatbot cùng lúc thì các câu hỏi xếp hàng.
 
 ### 1.2. Cái gì nằm ở đâu
@@ -84,7 +98,7 @@ Dịch vụ systemd:
 
 | Unit | Việc |
 | --- | --- |
-| `strata.service` | Chạy Strata, API ở `http://127.0.0.1:8068` (và `172.16.34.102:8068` khi bật LAN) |
+| `strata.service` | Chạy Strata, API ở `http://127.0.0.1:8068` (và `http://<IP máy chạy Qwen4>:8068` khi bật LAN) |
 | `strata-watchdog.timer` | Mỗi phút gọi `/health`; lỗi 3 lần liên tiếp thì khởi động lại Strata |
 | `strata-exporter.service` | Xuất số liệu cho Prometheus ở `127.0.0.1:9501` |
 
@@ -124,7 +138,7 @@ $ df -h /opt                        # dung lượng ổ còn trống
 | --- | --- | --- |
 | Hệ điều hành | Ubuntu 22.04 hoặc 24.04 | `lsb_release -a` |
 | Python | 3.10 trở lên (có sẵn trong Ubuntu 22.04/24.04) | `python3 --version` |
-| Driver NVIDIA | ≥ 580 (máy .102 có 595.112.07) | `nvidia-smi` |
+| Driver NVIDIA | ≥ 580 (máy đang dùng: 595.112.07) | `nvidia-smi` |
 | RAM | Khuyến nghị ≥ 64 GB (expert không vừa VRAM nằm trong RAM) | `free -h` |
 | Ổ trống ở `/opt` | ≥ 40 GB | `df -h /opt` |
 | Mạng | Ra được GitHub, Hugging Face (tải Strata, mô hình), PyPI (exporter) | `curl -sI https://github.com \| head -1` |
@@ -139,27 +153,35 @@ Bộ script chỉ dùng thư viện có sẵn của Python, **không cần `pip 
 ### 3.1. Chép sang (từ máy Windows có dự án chatbot)
 
 ```powershell
+# Vào thư mục dự án, vì lệnh scp dưới ghi đường dẫn tính từ đây (deploy\...)
 PS> cd "D:\8. Project\AI_chatbot"
+# dạng chung: scp -r <thư mục cần chép> <tài khoản>@<IP máy chạy Qwen4>:<thư mục đích>
 PS> scp -r deploy\linux_strata quan@172.16.34.102:/home/quan/chatbot-strata
 ```
+
+`quan`, `172.16.34.102` và thư mục dự án là ví dụ, thay bằng của bạn. Phải chép vì các script này quản trị Strata ngay trên máy chạy Qwen4 (cài dịch vụ, đọc `/opt/ai`), không điều khiển từ xa được.
 
 - Lần đầu sẽ hỏi `Are you sure you want to continue connecting` → gõ `yes`, rồi nhập mật khẩu tài khoản Linux.
 - Nếu `/home/quan/chatbot-strata` **đã có**, `scp` sẽ tạo thêm tầng `chatbot-strata/linux_strata`. Khi cập nhật bản mới, xoá bản cũ trước rồi chép lại:
 
   ```powershell
+  # ssh <máy> "<lệnh>" = chạy một lệnh trên máy Linux rồi thoát. rm -rf = xoá cả thư mục, không hỏi lại
   PS> ssh quan@172.16.34.102 "rm -rf ~/chatbot-strata"
+  # Chép bản mới sang; -r = cả thư mục con
   PS> scp -r deploy\linux_strata quan@172.16.34.102:/home/quan/chatbot-strata
   ```
 
   Xoá thư mục bộ script **không** ảnh hưởng Strata đang chạy (mọi thứ đang chạy nằm ở `/opt/ai`). Nhưng nếu đã sửa `config.py` ngay trên Linux thì sửa lại bản trên Windows trước, kẻo mất.
-- Các tệp đều dùng xuống dòng kiểu Linux (LF). Nếu sửa trên Windows bằng VS Code, giữ `LF` ở góc phải dưới.
+- Các tệp đều dùng xuống dòng kiểu Linux (LF). Nếu sửa trên Windows bằng VS Code, giữ `LF` ở góc phải dưới. Tệp `.gitattributes` ở thư mục gốc dự án buộc Git giữ LF cho `deploy\linux_strata` và `deploy\linux_embedding`; không có nó, Git trên Windows đổi sang kiểu Windows (CRLF) khi lấy mã về và Linux có thể đọc sai tệp cấu hình.
 
 ### 3.2. Quy tắc chạy lệnh
 
 1. **Đứng trong thư mục bộ script**, rồi gõ `sudo python3 <tên>.py`:
 
    ```bash
+   # Vào thư mục bộ script: các script tìm config.py và các tệp đi kèm ở đây
    $ cd ~/chatbot-strata
+   # sudo = quyền quản trị (cần để đọc key và cấu hình trong /opt/ai). health.py chỉ kiểm tra, không thay đổi gì
    $ sudo python3 health.py
    ```
 
@@ -203,11 +225,14 @@ Không chuyển:
 
 ---
 
-## 5. Máy .102 đang chạy bộ .sh: chuyển sang bộ Python
+## 5. Máy đã cài bằng bộ .sh cũ: chuyển sang bộ Python
 
-Máy `172.16.34.102` đã cài Strata bằng bộ `.sh` (Strata, mô hình, key, cấu hình đều đã có trong `/opt/ai`). Chuyển sang bộ Python **không tải lại gì** và **không đổi key**:
+Chỉ dành cho máy **trước đây đã cài Strata bằng bộ `.sh`**: Strata, mô hình, key, cấu hình đều đã có trong `/opt/ai`. Máy mới hoàn toàn thì bỏ qua, sang [mục 6](#6-cài-mới-từ-đầu-bước-04). Kiểm tra máy thuộc loại nào: `systemctl cat strata.service | grep Exec` in ra đường dẫn đuôi `.sh` là bộ cũ, đuôi `.py` là đã chuyển xong.
+
+Chuyển sang bộ Python **không tải lại gì** và **không đổi key**:
 
 ```bash
+# Vào thư mục bộ script: các script tìm config.py và các tệp đi kèm ở đây
 $ cd ~/chatbot-strata
 $ sudo python3 install.py      # giữ Strata, mô hình, key, strata.conf; thay script trong /opt/ai/bin và unit systemd
 $ sudo python3 restart.py      # chạy lại Strata bằng script Python (ngắt câu trả lời đang chạy ~1–3 phút)
@@ -228,6 +253,7 @@ $ sudo python3 health.py       # kiểm tra
 Kiểm tra unit đã trỏ sang Python:
 
 ```bash
+# In khai báo của dịch vụ, chỉ lấy dòng có "Exec" = lệnh dùng để chạy và dừng Strata
 $ systemctl cat strata.service | grep Exec
 ExecStart=/usr/bin/python3 /opt/ai/bin/start_strata.py
 ExecStop=/usr/bin/python3 /opt/ai/bin/stop_strata.py
@@ -246,16 +272,23 @@ Dùng cho máy mới chưa có gì trong `/opt/ai`.
 Sửa `config.py` BƯỚC 3 nếu cần (mặc định: không cài Docker, không bật UFW), rồi:
 
 ```bash
+# Cài gói cần thiết, kiểm tra driver, tạo user dịch vụ (chi tiết ngay dưới). Chạy lại nhiều lần không hại gì
 $ sudo python3 prepare_ubuntu.py
 ```
 
 Sáu việc: (1) cài gói cơ bản `build-essential cmake git curl wget htop nvtop python3-venv jq`; (2) kiểm tra driver, bật persistence mode (**không** cài lại driver); (3) Docker + NVIDIA Container Toolkit nếu `CAI_DOCKER = True` (chỉ cần cho Grafana); (4) tạo user `aisvc` và `/opt/ai`; (5) bỏ giới hạn memlock cho `aisvc` (Strata ghim toàn bộ expert trong RAM); (6) UFW nếu `BAT_UFW = True`.
 
-> **Cẩn thận với UFW** trên máy .102: máy đó còn chạy Qdrant (6333) và embedding (8001) cho chatbot. Bật UFW chỉ mở SSH và 443; phải tự `sudo ufw allow from 172.16.34.0/24 to any port 6333 proto tcp` (và 8001) nếu không chatbot mất kết nối.
+> **Cẩn thận với UFW** nếu máy này còn chạy Qdrant (cổng 6333) và embedding (cổng 8001) cho chatbot. `BAT_UFW = True` chỉ mở SSH và 443, các cổng khác bị chặn hết, nên chatbot sẽ mất kết nối tới hai dịch vụ đó. Phải tự mở thêm (`172.16.34.0/24` là dải mạng ví dụ):
+>
+> ```bash
+> $ sudo ufw allow from 172.16.34.0/24 to any port 6333 proto tcp
+> $ sudo ufw allow from 172.16.34.0/24 to any port 8001 proto tcp
+> ```
 
 ### Bước 1 – Cài Strata và dịch vụ
 
 ```bash
+# Cài Strata vào /opt/ai và khai báo dịch vụ để Ubuntu tự quản lý. Chưa tải mô hình, chưa chạy
 $ sudo python3 install.py
 ```
 
@@ -277,7 +310,9 @@ Cảnh báo `Đã có 2127 MiB VRAM bị chiếm trước khi chạy mô hình` 
 Kiểm tra sau bước 1:
 
 ```bash
+# sudo -u aisvc -H = chạy dưới user dịch vụ aisvc, dùng thư mục nhà của nó; --version = in phiên bản, chứng tỏ đã cài xong
 $ sudo -u aisvc -H /opt/ai/.local/bin/strata --version
+# Các tệp khai báo dịch vụ phải có mặt ở đây thì systemd mới biết
 $ ls -l /etc/systemd/system/strata*.service /etc/systemd/system/strata-watchdog.timer
 $ systemctl is-active strata-exporter.service       # active
 $ sudo ls -l /opt/ai/config                          # strata.conf, strata.env
@@ -288,6 +323,7 @@ $ sudo ls -l /opt/ai/config                          # strata.conf, strata.env
 Nên chạy trong terminal rộng (≥ 120 cột).
 
 ```bash
+# Mở màn hình chọn mô hình của Strata rồi tải về
 $ sudo python3 choose_model.py
 ```
 
@@ -303,7 +339,7 @@ Script dừng `strata.service` nếu đang chạy, liệt kê mô hình đã có
 | Pictures | **No** |
 | Parallel | **fit to your card** (Qwen4 trên máy này chỉ trả lời 1 request mỗi lúc, chọn gì cũng như nhau) |
 | Tuning | **quick** hoặc **skip** (dò kỹ làm riêng bằng `tune.py`) |
-| Access | **This computer only**, port **đúng số script in ra** (máy .102: **8068**, vì 8080 đã bị traefik của CVAT giữ) |
+| Access | **This computer only**, port **đúng số script in ra** (máy đang dùng: **8068**, vì cổng 8080 đã bị phần mềm khác trên máy giữ – traefik của CVAT) |
 | Key | Bỏ qua: script đã truyền key trong `strata.env` |
 | Preset | Strata **tự đặt tên**, ví dụ **Balanced 64K**. Giữ tên đó |
 
@@ -312,7 +348,11 @@ Tải khoảng 22,6 GB, mỗi tệp được kiểm SHA-256. Khi màn hình Moni
 Sau khi thoát, script kiểm tra `STRATA_PRESET` trong `/opt/ai/config/strata.conf` có khớp tên preset không. Không khớp thì `strata.service` sẽ lỗi `There is no saved preset called ...`; sửa bằng tay (tên ở cột đầu, giữ nguyên dấu cách và chữ hoa):
 
 ```bash
+# sudo -u aisvc -H = chạy dưới user dịch vụ aisvc, dùng thư mục nhà của nó: preset lưu ở đó, và chỉ user
+# này vào được /opt/ai (tài khoản khác báo Permission denied). --list-presets = chỉ liệt kê, không chạy mô hình
 $ sudo -u aisvc -H /opt/ai/.local/bin/strata launch --list-presets
+# sed -i 's/A/B/' <tệp> = thay A bằng B ngay trong tệp. Ở đây: thay cả dòng STRATA_PRESET=... bằng tên đúng
+# (đổi "Balanced 64K" thành tên bạn thấy ở lệnh trên)
 $ sudo sed -i 's/^STRATA_PRESET=.*/STRATA_PRESET="Balanced 64K"/' /opt/ai/config/strata.conf
 ```
 
@@ -328,6 +368,7 @@ $ sudo python3 start.py        # nếu lan_on.py đã khởi động thì lệnh
 `start.py` bật `strata.service` và `strata-watchdog.timer` (tự chạy khi bật máy), chờ Strata sẵn sàng rồi in kết quả kiểm tra. Lần đầu có thể mất vài phút (nạp mô hình vào RAM/VRAM), tối đa 30 phút. Theo dõi trong terminal khác:
 
 ```bash
+# Xem nhật ký của Strata; -u = chỉ dịch vụ này, -f = hiện tiếp dòng mới. Ctrl+C để thoát, không làm dừng Strata
 $ journalctl -u strata.service -f
 ```
 
@@ -346,6 +387,7 @@ strata.service        active
 ### Bước 4 – Kiểm tra
 
 ```bash
+# Gọi thử API bằng key thật và xem dịch vụ có chạy không; chỉ kiểm tra
 $ sudo python3 health.py
 ```
 
@@ -365,8 +407,11 @@ $ sudo python3 health.py
 ### Bước 1 – Lấy 3 dòng cấu hình (trên Linux)
 
 ```bash
+# Đọc cổng, key, tên mô hình đang chạy rồi in sẵn 3 dòng để chép. Có in key: đừng chạy khi người khác nhìn màn hình
 $ sudo python3 chatbot_env.py
 ```
+
+Kết quả (script tự điền IP của máy đang chạy nó; IP dưới đây là ví dụ):
 
 ```
 # ---- Chép 3 dòng dưới vào .env của chatbot (thay các dòng cùng tên) ----
@@ -380,11 +425,11 @@ Nếu script cảnh báo `Strata đang chỉ nghe 127.0.0.1`, chạy `sudo pytho
 
 ### Bước 2 – Sửa `.env` của chatbot (trên Windows)
 
-Mở `.env` trong thư mục dự án chatbot (máy .250: `D:\Quan\Project\Chatbot\.env`; laptop: `D:\8. Project\AI_chatbot\.env`), thay 3 dòng cùng tên ở nhóm "1. MODEL TRẢ LỜI".
+Mở `.env` trong thư mục dự án chatbot trên **từng máy chạy chatbot** (ví dụ máy hỏi đáp: `D:\Quan\Project\Chatbot\.env`; máy phát triển: `D:\8. Project\AI_chatbot\.env`), thay 3 dòng cùng tên ở nhóm "1. MODEL TRẢ LỜI". Mỗi máy đọc `.env` của riêng nó, nên sửa ở một máy không có tác dụng cho máy kia.
 
 | Biến trong `.env` | Lấy từ | Ghi chú |
 | --- | --- | --- |
-| `LLM_BASE_URL` | `http://<IP máy Linux>:<STRATA_PORT>/v1` | Có `/v1` ở cuối |
+| `LLM_BASE_URL` | `http://<IP máy chạy Qwen4>:<STRATA_PORT>/v1` | Có `/v1` ở cuối |
 | `LLM_MODEL` | dòng `GET /v1/models OK <tên>` của `health.py` | Đổi preset/context thì tên có thể đổi |
 | `API_KEY` | `sudo python3 key_show.py` | Chatbot cũng nhận tên `LLM_API_KEY` |
 | `LLM_REASONING_EFFORT` | để `off` | Chatbot gửi `reasoning_effort=off` trong mỗi request: trả lời ngay, không "suy nghĩ" trước (nhanh hơn nhiều) |
@@ -393,6 +438,7 @@ Mở `.env` trong thư mục dự án chatbot (máy .250: `D:\Quan\Project\Chatb
 ### Bước 3 – Kiểm tra từ Windows
 
 ```powershell
+# Gọi thử Qwen4 qua mạng bằng 3 dòng vừa điền (và các dịch vụ khác trong .env)
 PS> chatbot check
 ```
 
@@ -400,7 +446,7 @@ Dòng `[ OK ] Qwen4 (Strata): {'ok': True, 'models': ['qwen4-35b-a3b-balanced']}
 
 | Lỗi | Kiểm tra |
 | --- | --- |
-| Không kết nối được / timeout | Trên Linux: `sudo python3 lan_status.py` (phải thấy `0.0.0.0:8068`). Trên Windows: `Test-NetConnection 172.16.34.102 -Port 8068` |
+| Không kết nối được / timeout | Trên máy chạy Qwen4: `sudo python3 lan_status.py` (phải thấy `0.0.0.0:8068`). Trên Windows: `Test-NetConnection 172.16.34.102 -Port 8068` (thay bằng IP máy chạy Qwen4), phải ra `TcpTestSucceeded : True` |
 | 401 | `API_KEY` trong `.env` khác `key_show.py` |
 | 404 model | `LLM_MODEL` khác tên trong `/v1/models` |
 
@@ -411,7 +457,14 @@ Dòng `[ OK ] Qwen4 (Strata): {'ok': True, 'models': ['qwen4-35b-a3b-balanced']}
 - **Một request mỗi lúc.** Mỗi câu hỏi chatbot gọi Qwen4 1–3 lần (viết lại câu hỏi, trả lời, tóm tắt nền). Nhiều người hỏi cùng lúc thì xếp hàng, câu sau chờ câu trước.
 - **Đừng dừng Strata khi có người đang dùng**: `stop.py`, `restart.py`, `key_new.py`, `lan_on.py`/`lan_off.py` đều ngắt câu trả lời đang chạy.
 - **Đổi key** (`key_new.py`/`key_set.py`) thì phải sửa `API_KEY` trong `.env` của **mọi máy** chạy chatbot.
-- Embedding (CPU) và Qdrant của chatbot cũng chạy trên máy .102 nhưng **không dùng GPU**, nên không tranh VRAM với Strata ([HUONG_DAN_EMBEDDING_LINUX.md](HUONG_DAN_EMBEDDING_LINUX.md)). Khi nạp tài liệu hàng loạt, CPU bận hơn, Qwen4 có thể chậm đi chút ít.
+- **Embedding chạy chung máy thì phải dùng CPU khi Strata bật.** Strata chiếm gần hết VRAM (~21–23/24 GB); embedding bản GPU cần thêm ~5,5 GB nên hai bên không cùng nằm trên một card được. Trước khi bật Strata, kiểm tra embedding đang chạy bản nào:
+
+  ```bash
+  $ docker inspect -f '{{.Config.Image}}' chatbot-embed     # ...:server = CPU (được) · ...:server-cuda = GPU (phải chuyển về CPU trước)
+  ```
+
+  Cách chuyển: [HUONG_DAN_EMBEDDING_LINUX.md, mục 16.7](HUONG_DAN_EMBEDDING_LINUX.md#167-đưa-embedding-ra-khỏi-gpu-của-máy-linux). Qdrant không dùng GPU nên không ảnh hưởng.
+- Khi nạp tài liệu hàng loạt bằng embedding CPU, CPU của máy bận hơn, Qwen4 có thể chậm đi chút ít.
 
 ---
 
@@ -426,13 +479,18 @@ Strata cung cấp:
 Nạp key vào biến môi trường (trên máy Linux):
 
 ```bash
+# Vào thư mục bộ script: các script tìm config.py và các tệp đi kèm ở đây
 $ cd ~/chatbot-strata
+# $( ... ) = lấy chữ mà lệnh bên trong in ra; export = đặt thành biến cho các lệnh sau trong cửa sổ này.
+# Nhờ vậy key không hiện trên màn hình và không nằm trong lịch sử lệnh
 $ export STRATA_API_KEY="$(sudo python3 key_show.py)"
 ```
 
 Hỏi thử, tắt suy nghĩ (như chatbot):
 
 ```bash
+# Gửi một câu hỏi tới API. -H = header (key, kiểu dữ liệu); -d = nội dung: tên mô hình, câu hỏi, tắt suy nghĩ;
+# jq -r = từ kết quả JSON chỉ lấy phần chữ trả lời. Chép cả khối, vì dấu \ nghĩa là lệnh còn tiếp
 $ curl -s http://127.0.0.1:8068/v1/chat/completions \
     -H "Authorization: Bearer $STRATA_API_KEY" -H 'Content-Type: application/json' \
     -d '{"model":"qwen4-35b-a3b-balanced",
@@ -446,6 +504,7 @@ Python (thư viện `openai`), từ máy bất kỳ trong LAN:
 import os
 from openai import OpenAI
 
+# 172.16.34.102 chỉ là ví dụ: thay bằng IP máy chạy Qwen4
 client = OpenAI(base_url="http://172.16.34.102:8068/v1", api_key=os.environ["STRATA_API_KEY"])
 resp = client.chat.completions.create(
     model="qwen4-35b-a3b-balanced",
@@ -458,7 +517,7 @@ print(resp.choices[0].message.content)
 
 Trên Windows còn có sẵn `scripts\examples\call_api.py` của chatbot (gọi API của chatbot, không gọi thẳng Strata).
 
-Trang web của Strata: `http://172.16.34.102:8068` (khi bật LAN), dán key khi được hỏi. Có thẻ Chat, Monitor, About.
+Trang web của Strata: `http://<IP máy chạy Qwen4>:8068` (khi bật LAN; ví dụ `http://172.16.34.102:8068`), dán key khi được hỏi. Có thẻ Chat, Monitor, About.
 
 ---
 
@@ -510,8 +569,8 @@ Key nằm ở `/opt/ai/config/strata.env` (quyền 600, chỉ `aisvc` và root �
 | Terminal trên máy chủ | `export STRATA_API_KEY="$(sudo python3 key_show.py)"` |
 | Chatbot (Windows) | Dòng `API_KEY=...` trong `.env` |
 | Trang web của Strata | Dán vào ô API key trang web hỏi. Đổi key thì dán lại |
-| Ứng dụng kiểu OpenAI khác | `base_url = http://172.16.34.102:8068/v1`, `api_key = <key>` |
-| Ứng dụng kiểu Anthropic | `ANTHROPIC_BASE_URL=http://172.16.34.102:8068` (không có `/v1`) |
+| Ứng dụng kiểu OpenAI khác | `base_url = http://<IP máy chạy Qwen4>:8068/v1`, `api_key = <key>` |
+| Ứng dụng kiểu Anthropic | `ANTHROPIC_BASE_URL=http://<IP máy chạy Qwen4>:8068` (không có `/v1`) |
 | Monitor | `monitor.py` tự nạp |
 
 Không chép key vào mã nguồn hay commit lên git (`.env` của chatbot đã nằm trong `.gitignore`).
@@ -523,7 +582,9 @@ Không chép key vào mã nguồn hay commit lên git (`.env` của chatbot đã
 Sửa **bản đang dùng** `/opt/ai/config/strata.conf` (không phải `config/strata.conf` trong bộ script: bản đó chỉ được chép lần đầu):
 
 ```bash
+# Mở để sửa; Ctrl+O, Enter để lưu, Ctrl+X để thoát. Cần sudo vì tệp thuộc user dịch vụ
 $ sudo nano /opt/ai/config/strata.conf
+# Strata chỉ đọc cấu hình lúc khởi động nên phải chạy lại. Câu đang trả lời dở sẽ bị ngắt
 $ sudo python3 restart.py
 ```
 
@@ -550,10 +611,11 @@ $ sudo python3 restart.py
 
 - **Phải ≥ 1024**: chỉ root mở được cổng dưới 1024, Strata chạy dưới `aisvc`.
 - **Phải còn trống**: `sudo ss -ltnp | grep -E ':8068\b'` không in gì là trống.
-- Trên máy .102 tránh 8080 và 8090 (traefik của CVAT giữ), 8001 (embedding), 6333 (Qdrant).
+- **Tránh cổng phần mềm khác đang giữ.** Trên máy đang dùng, các cổng đã có chủ là 8080 và 8090 (traefik của CVAT), 8001 (embedding), 6333 (Qdrant).
 
 ```bash
 $ sudo python3 lan_off.py                                                   # nếu đang bật LAN
+# Thay cả dòng STRATA_PORT=... trong cấu hình đang dùng (đổi 8068 thành cổng bạn chọn)
 $ sudo sed -i 's/^STRATA_PORT=.*/STRATA_PORT="8068"/' /opt/ai/config/strata.conf
 $ sudo python3 lan_on.py                                                    # mở tường lửa theo cổng mới + khởi động lại
 ```
@@ -571,7 +633,9 @@ Cổng chọn trong màn hình `strata launch` được lưu vào preset, nhưng
 Thông số ở `config.py` BƯỚC 7 (mặc định 1/2/4/8 người, prompt 2K/8K, 256 token trả lời).
 
 ```bash
+# Gửi các câu mẫu với số người dùng tăng dần, đo thời gian chờ chữ đầu tiên và số token/giây
 $ sudo python3 bench.py
+# Liệt kê tệp kết quả, mới nhất ở trên (-t); head = chỉ 10 dòng đầu
 $ sudo ls -lt /opt/ai/logs/bench | head
 ```
 
@@ -582,7 +646,9 @@ Kết quả (TTFT, token/giây, tải đồng thời) lưu dạng JSON và CSV, 
 Strata thử nhiều cách đặt expert để tìm cấu hình nhanh nhất. Mất tới **khoảng 2 giờ**, dịch vụ **bị dừng** trong lúc dò (chatbot không trả lời được), nên làm ngoài giờ:
 
 ```bash
+# Dừng dịch vụ, dò cấu hình, lưu kết quả. Script không tự bật lại Strata
 $ sudo python3 tune.py
+# Bật lại để chatbot dùng được, chạy bằng cấu hình vừa dò
 $ sudo python3 start.py
 ```
 
@@ -597,7 +663,7 @@ Quy trình gợi ý: benchmark mặc định → `tune.py` → benchmark lại �
 | Công cụ | Cách mở | Xem gì |
 | --- | --- | --- |
 | Strata Monitor (terminal) | `sudo python3 monitor.py` | Thời gian thực: token/giây, VRAM, expert trong VRAM, phần cứng |
-| Strata Monitor (web) | `http://172.16.34.102:8068/#monitor` | Như trên, dán key trong thẻ About |
+| Strata Monitor (web) | `http://<IP máy chạy Qwen4>:8068/#monitor` | Như trên, dán key trong thẻ About |
 | Exporter | `curl -s http://127.0.0.1:9501/metrics \| head` | Số liệu dạng Prometheus |
 | Grafana (tuỳ chọn) | `http://127.0.0.1:3001`, dashboard "Qwen4 · Phương án A (Strata)" | Lịch sử, cảnh báo |
 
@@ -606,7 +672,9 @@ Cách đọc từng ô của Monitor, mức chuẩn của máy và các tình hu
 Bộ giám sát Grafana (Prometheus, Alertmanager, Grafana, json_exporter) **không** nằm trong bộ script này. Nếu cần, cài từ bộ Qwen4 (cần Docker):
 
 ```bash
+# Thư mục bộ cài Qwen4 cũ, nơi có script cài giám sát
 $ cd ~/Desktop/Project/Qwen4
+# Tải và chạy các container Prometheus, Grafana
 $ sudo common/linux/install-monitoring.sh
 $ sudo cat /opt/ai/monitoring/secrets/grafana_admin_password    # mật khẩu user admin
 $ cd ~/chatbot-strata && sudo python3 install.py                 # cập nhật key/cổng cho json_exporter
@@ -616,9 +684,10 @@ $ cd ~/chatbot-strata && sudo python3 install.py                 # cập nhật 
 
 ## 14. VRAM và màn hình
 
-Trên máy có giao diện, Xorg, GNOME và remote desktop chiếm sẵn VRAM (lần cài gần nhất đo được **2127 MiB**). Strata vẫn chạy, chỉ có ít VRAM hơn cho expert cache. Ngày 17/12/2026 GPU máy .102 dùng 23/24 GB khi Strata chạy: **không đặt thêm gì lên GPU này** (embedding của chatbot chạy bằng CPU vì lý do đó).
+Trên máy có giao diện, Xorg, GNOME và remote desktop chiếm sẵn VRAM (lần cài gần nhất đo được **2127 MiB**). Strata vẫn chạy, chỉ có ít VRAM hơn cho expert cache. Khi Strata chạy, GPU của máy đang dùng đầy 23/24 GB (đo ngày 17/12/2026): **không đặt thêm gì lên GPU này trong lúc Strata bật**. Vì vậy embedding của chatbot phải chạy bằng CPU, chỉ dùng GPU khi Strata đã dừng.
 
 ```bash
+# Liệt kê chương trình đang tính toán trên GPU: mã tiến trình, tên, VRAM đang giữ
 $ nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv
 $ nvidia-smi    # bảng "Processes" cuối cùng liệt kê cả tiến trình đồ hoạ
 ```
@@ -630,6 +699,8 @@ Cách giảm, từ nhẹ tới mạnh:
 3. Khởi động máy không giao diện (dành trọn 24 GB cho mô hình), quản trị qua SSH:
 
    ```bash
+   # set-default multi-user.target = từ nay bật máy chỉ vào màn hình chữ, không có giao diện; && sudo reboot = khởi động
+   # lại ngay (mọi dịch vụ trên máy gián đoạn vài phút). Muốn có lại giao diện: sudo systemctl set-default graphical.target
    $ sudo systemctl set-default multi-user.target && sudo reboot
    # Quay lại giao diện:
    $ sudo systemctl set-default graphical.target && sudo reboot
@@ -644,15 +715,19 @@ Bộ script không tự làm bước 3.
 ### Cách 1: mở cho mạng LAN (chatbot dùng cách này)
 
 ```bash
+# Cho máy khác gọi Strata (ba việc ở dưới). Có khởi động lại Strata
 $ sudo python3 lan_on.py
+# Xem Strata đang nghe địa chỉ nào và tường lửa cho phép ai; không thay đổi gì
 $ sudo python3 lan_status.py
 ```
 
 `lan_on.py` làm ba việc: (1) đặt `STRATA_ACCESS="lan"` và `STRATA_LAN_CIDR` trong `strata.conf`; (2) nếu UFW đang bật, thêm quy tắc chỉ cho dải mạng đó vào cổng 8068/tcp; (3) khởi động lại Strata.
 
-Dải mạng: `LAN_CIDR` trong `config.py` BƯỚC 6. Để trống thì tự lấy mạng của card mạng chính (`172.16.34.0/24`). Chặt hơn, chỉ máy chạy chatbot: `LAN_CIDR = "172.16.34.250/32"` (nhưng laptop sẽ không gọi được).
+Đổi `LAN_CIDR` rồi chạy lại `lan_on.py` thì quy tắc của dải cũ được xoá. Bản script trước ngày 23/12/2026 **không** xoá: thu hẹp từ cả mạng xuống một máy mà quy tắc cũ vẫn còn thì cả mạng vẫn gọi được. Kiểm tra bằng `sudo ufw status numbered`; thấy dòng cũ của cổng 8068 thì xoá bằng `sudo ufw delete <số thứ tự>`.
 
-`lan_status.py` phải cho thấy Strata nghe `0.0.0.0:8068` (hoặc `*:8068`) và, nếu UFW bật, có dòng `8068/tcp ALLOW 172.16.34.0/24`. Nếu Strata chỉ nghe `172.16.34.102:8068` mà không nghe `127.0.0.1` thì `health.py` và watchdog trên máy chủ sẽ báo lỗi.
+Dải mạng: `LAN_CIDR` trong `config.py` BƯỚC 6. Để trống thì tự lấy mạng của card mạng chính (ví dụ `172.16.34.0/24`: mọi máy có IP `172.16.34.x`). Muốn chặt hơn, chỉ cho máy hỏi đáp gọi: `LAN_CIDR = "<IP máy hỏi đáp>/32"`, ví dụ `"172.16.34.250/32"`. Khi đó mọi máy khác, kể cả máy phát triển, đều không gọi được.
+
+`lan_status.py` phải cho thấy Strata nghe `0.0.0.0:8068` (hoặc `*:8068`) và, nếu UFW bật, có dòng `8068/tcp ALLOW <dải mạng của bạn>`. Nếu Strata chỉ nghe địa chỉ LAN (ví dụ `172.16.34.102:8068`) mà không nghe `127.0.0.1` thì `health.py` và watchdog trên máy chủ sẽ báo lỗi.
 
 Tắt (chatbot sẽ **không** gọi được nữa): `sudo python3 lan_off.py`.
 
@@ -667,7 +742,7 @@ Tắt (chatbot sẽ **không** gọi được nữa): `sudo python3 lan_off.py`.
 Dùng khi chỉ một máy cần gọi tạm, không muốn bật LAN. Trên máy Windows:
 
 ```powershell
-PS> ssh -N -L 8068:127.0.0.1:8068 quan@172.16.34.102
+PS> ssh -N -L 8068:127.0.0.1:8068 quan@172.16.34.102     # thay bằng <tài khoản>@<IP máy chạy Qwen4>
 ```
 
 Giữ cửa sổ mở; trên máy Windows gọi `http://127.0.0.1:8068/v1` (tức `LLM_BASE_URL=http://127.0.0.1:8068/v1`) với cùng API key. Đóng cửa sổ là mất kết nối, nên không hợp với `chatbot api` chạy lâu dài.
@@ -681,12 +756,18 @@ Giữ cửa sổ mở; trên máy Windows gọi `http://127.0.0.1:8068/v1` (tứ
 `install.py` không tải lại Strata khi đã có. Lên bản mới: chạy lại script cài chính thức dưới `aisvc`:
 
 ```bash
+# 1. Dừng Strata: không thay chương trình khi nó đang chạy
 $ sudo python3 stop.py
+# 2. Tải script cài chính thức. -f = lỗi thì dừng, không lưu trang báo lỗi; -L = theo địa chỉ chuyển tiếp; -o = lưu thành tệp này
 $ sudo curl -fsSL https://github.com/Niko1221/Strata/releases/latest/download/install.sh -o /opt/ai/install-strata.sh
 $ sudo less /opt/ai/install-strata.sh                        # đọc trước
+# 3. Giao tệp cho user dịch vụ, vì bước sau chạy bằng user đó
 $ sudo chown aisvc:aisvc /opt/ai/install-strata.sh
+# 4. Chạy script cài dưới aisvc, không dùng root: Strata được đặt đúng vào /opt/ai, script tải về không có quyền quản trị máy
 $ cd /opt/ai && sudo -u aisvc -H env HOME=/opt/ai sh /opt/ai/install-strata.sh
+# 5. Số phiên bản phải mới hơn trước
 $ sudo -u aisvc -H /opt/ai/.local/bin/strata --version
+# 6. Chạy lại Strata
 $ cd ~/chatbot-strata && sudo python3 start.py
 ```
 
@@ -699,12 +780,14 @@ Chép bộ script mới sang ([mục 3.1](#31-chép-sang-từ-máy-windows-có-d
 ### Gỡ cài đặt
 
 ```bash
+# Dừng và gỡ các dịch vụ khỏi Ubuntu. Sau lệnh này chatbot không gọi được Qwen4
 $ sudo python3 uninstall.py
 ```
 
 Chỉ gỡ các unit systemd. Giữ lại mô hình, cấu hình, key và Strata. Muốn xoá hết (**không lấy lại được**, phải tải lại ~22,6 GB):
 
 ```bash
+# Xoá mô hình, dữ liệu, chương trình Strata, cấu hình và key. Không hỏi lại, không có thùng rác
 $ sudo rm -rf /opt/ai/models /opt/ai/.local/share/strata /opt/ai/.local/bin/strata /opt/ai/config/strata.*
 ```
 
@@ -753,14 +836,17 @@ Nếu phương án B (llama.cpp) hay bộ giám sát cũng dùng `/opt/ai`, đ�
 | --- | --- | --- |
 | `chatbot check`: `[LỖI] Qwen4 (Strata)` kết nối bị từ chối / timeout | Strata tắt, hoặc chỉ nghe 127.0.0.1, hoặc UFW chặn | Trên Linux: `health.py`, `lan_status.py`; chưa bật thì `lan_on.py` |
 | `chatbot check`: 401 | `API_KEY` trong `.env` khác key Strata | `key_show.py`, sửa `.env`, chạy lại `chatbot api` |
-| Câu trả lời rất chậm lúc đông người | Strata trả lời một request mỗi lúc, câu hỏi xếp hàng | Bình thường. Xem Monitor (mục "Waiting") |
+| Câu trả lời rất chậm lúc đông người | Strata trả lời một request mỗi lúc, câu hỏi xếp hàng | Bình thường. Mở Monitor thấy trạng thái **Queued** là đang xếp hàng ([STRATA_MONITOR.md](STRATA_MONITOR.md)) |
 | Chatbot lỗi giữa chừng một câu trả lời | Ai đó vừa chạy `restart.py` / `key_new.py` / `lan_*.py`, hoặc watchdog khởi động lại Strata | Hỏi lại sau 1–3 phút; xem `journalctl -u strata.service` |
 | Câu trả lời có phần "suy nghĩ" dài, chậm | `LLM_REASONING_EFFORT` khác `off` | Đặt `LLM_REASONING_EFFORT=off` trong `.env` |
 
 ### Thu thập thông tin khi cần hỗ trợ
 
 ```bash
+# Vào thư mục bộ script: các script tìm config.py và các tệp đi kèm ở đây
 $ cd ~/chatbot-strata
+# { a; b; } = chạy lần lượt rồi gộp đầu ra; > tệp = ghi vào tệp; 2>&1 = ghi cả thông báo lỗi.
+# Gồm: trạng thái Strata, kiểm tra API, GPU, RAM (free -h), ổ đĩa (df -h)
 $ { sudo python3 status.py; sudo python3 health.py; nvidia-smi; free -h; df -h /opt; } > ~/strata-chan-doan.txt 2>&1
 ```
 
@@ -805,6 +891,7 @@ Kiểm thử tự động phần đọc cấu hình và dựng lệnh (chạy đ
 ## 19. Tóm tắt lệnh
 
 ```bash
+# Mọi lệnh dưới đây gõ trong thư mục này
 cd ~/chatbot-strata
 
 # Máy đang chạy bộ .sh cũ -> chuyển sang Python
@@ -829,6 +916,7 @@ sudo python3 monitor.py              # Monitor
 
 # Tối ưu
 sudo python3 bench.py
+# Dò cấu hình nhanh nhất: tới 2 giờ, Strata dừng trong lúc dò; xong phải chạy start.py
 sudo python3 tune.py
 
 # Gỡ

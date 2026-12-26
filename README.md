@@ -9,7 +9,10 @@ Chatbot nhớ ngữ cảnh hội thoại (10 lượt gần nhất + tóm tắt p
 
 **Tài liệu đầy đủ: [docs/HUONG_DAN.md](docs/HUONG_DAN.md)** (cài đặt từng bước, API, app desktop, triển khai, tinh chỉnh, xử lý lỗi).
 
-Vector hoá tài liệu hàng loạt bằng máy Linux (embedding chỉ CPU + Qdrant Docker): [docs/HUONG_DAN_EMBEDDING_LINUX.md](docs/HUONG_DAN_EMBEDDING_LINUX.md).
+Tài liệu theo từng phần:
+
+- Embedding + Qdrant trên máy Linux (Docker, CPU hoặc GPU), nạp tài liệu hàng loạt: [docs/HUONG_DAN_EMBEDDING_LINUX.md](docs/HUONG_DAN_EMBEDDING_LINUX.md).
+- Cài và vận hành Qwen4 bằng Strata: [docs/HUONG_DAN_STRATA_LINUX.md](docs/HUONG_DAN_STRATA_LINUX.md); đọc màn hình Monitor: [docs/STRATA_MONITOR.md](docs/STRATA_MONITOR.md).
 
 ## Kiến trúc
 
@@ -22,9 +25,11 @@ Vector hoá tài liệu hàng loạt bằng máy Linux (embedding chỉ CPU + Qd
                  │     └─▶ SQL Server: CSDL Chatbot (lưu hội thoại, chatbot_app)
                  └─────┬───────────────────────┬────────────────────┘
                        ▼                       ▼
-     Qwen4 qua Strata (172.16.34.102:8068)   Embedding 8001 + Rerank 8002 (llama-server)
-                                             trên máy "local" (0.6B) hoặc "remote" 172.16.34.250 (4B)
+     Qwen4 qua Strata (LLM_BASE_URL, 8068)   Embedding 8001 + Rerank 8002 (llama-server)
+                                             mỗi server ở máy nào cũng được (EMBED_URL / RERANK_URL)
 ```
+
+Qwen4, embedding, rerank và Qdrant có thể nằm chung một máy hoặc mỗi thứ một máy; địa chỉ từng máy ghi trong `.env`. Dùng Qdrant server thay cho thư mục `data/qdrant` thì điền `QDRANT_URL`. Tài liệu gọi máy theo việc máy đó làm (máy chạy embedding, máy chạy Qdrant, máy hỏi đáp...), còn IP trong tài liệu chỉ là ví dụ: xem [Quy ước tên máy và địa chỉ](docs/HUONG_DAN.md#quy-ước-tên-máy-và-địa-chỉ).
 
 ## Bắt đầu nhanh
 
@@ -33,13 +38,16 @@ Cần: Windows, Python 3.13, ODBC Driver 18, SQL Server + SSMS. Chi tiết từn
 ```powershell
 # 1. Môi trường ảo + thư viện
 py -3.13 -m venv .venv --prompt chatbot
+# cập nhật pip (chương trình cài thư viện) để tránh lỗi khi cài gói mới
 .\.venv\Scripts\python -m pip install --upgrade pip
+# cài mọi thư viện ghi trong requirements.txt, kể cả chính lệnh "chatbot"
 .\.venv\Scripts\pip install -r requirements.txt
 
-# 2. Cấu hình: chép mẫu rồi điền API_KEY, EMBED_API_KEY, EMBED_TARGET=local|remote
+# 2. Cấu hình: chép mẫu rồi điền API_KEY, EMBED_API_KEY, EMBED_URL/EMBED_MODEL, RERANK_URL/RERANK_MODEL
+#    (server cùng máy chatbot -> 127.0.0.1, máy khác -> IP máy đó)
 copy .env.example .env
 
-# 3. Server embedding + rerank: sửa CHON_MAY trong scripts\model_servers\config.py rồi
+# 3. Trên máy chạy server embedding/rerank: sửa MAY_NAY + khối của máy trong scripts\model_servers\config.py rồi
 .venv\Scripts\python scripts\model_servers\setup.py     # một lần mỗi máy
 .venv\Scripts\python scripts\model_servers\start.py     # mỗi lần bật máy
 
@@ -51,7 +59,9 @@ copy .env.example .env
 
 # 5. Kiểm tra, nạp tài liệu, chạy
 .\.venv\Scripts\Activate.ps1
+# gọi thử từng dịch vụ trong .env, in [ OK ] hoặc [LỖI] kèm cách sửa
 chatbot check
+# đọc tài liệu trong Documents, chia đoạn, tạo vector, ghi vào Qdrant (chạy lại chỉ nạp tệp mới/đã sửa)
 chatbot ingest
 chatbot ui                                   # http://127.0.0.1:7860
 chatbot api --host 0.0.0.0 --port 8090       # REST API, tài liệu tại /docs
@@ -61,18 +71,21 @@ chatbot api --host 0.0.0.0 --port 8090       # REST API, tài liệu tại /docs
 
 ```
 ├─ docs/HUONG_DAN.md      hướng dẫn chi tiết
-├─ docs/HUONG_DAN_EMBEDDING_LINUX.md   vector hoá bằng máy Linux + Qdrant Docker
+├─ docs/HUONG_DAN_EMBEDDING_LINUX.md   embedding + Qdrant trên máy Linux, nạp hàng loạt
+├─ docs/HUONG_DAN_STRATA_LINUX.md      cài và vận hành Qwen4 (Strata)
+├─ docs/STRATA_MONITOR.md              đọc màn hình Monitor của Strata
 ├─ .env.example           mẫu cấu hình (giải thích từng dòng)
 ├─ requirements.txt       thư viện; dòng cuối "-e ." cài lệnh chatbot
 ├─ config/                mô tả bảng/cột SQL cho model (db_descriptions.yaml)
 ├─ prompts/               lời dặn cho Qwen4 (sửa được, không cần sửa code)
 ├─ eval/                  bộ câu hỏi đánh giá
 ├─ scripts/
-│  ├─ model_servers/      config.py (chọn máy local/remote), setup.py, start.py, stop.py
+│  ├─ model_servers/      config.py (MAY_NAY, server nào chạy, cỡ, ai được gọi), setup.py, start.py, stop.py
 │  ├─ sql/                01_readonly_user.sql, 02_chat_db.sql, 03_app_auth_login.sql
 │  ├─ demo/               CSDL mẫu + dữ liệu demo để thử hỏi SQL (create_demo_databases.sql, seed_demo_data.py)
 │  └─ examples/           call_api.py – ví dụ đầy đủ gọi REST API bằng Python
-├─ deploy/linux_embedding/  Docker cho máy Ubuntu: embedding chỉ CPU + Qdrant server
+├─ deploy/linux_embedding/  Docker cho máy chạy embedding + Qdrant (CPU, có tuỳ chọn GPU)
+├─ deploy/linux_strata/     script quản trị Strata cho máy chạy Qwen4
 ├─ src/chatbot/           mã nguồn (bản đồ module: mục 13 của hướng dẫn)
 └─ tests/                 kiểm thử: .\.venv\Scripts\pytest -q
 ```

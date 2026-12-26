@@ -202,6 +202,70 @@ def test_stream_message(client):
     assert r.status_code == 200 and "event: delta" in r.text and "event: done" in r.text
 
 
+@pytest.mark.parametrize("spec_version", ["2.3", "2.4"])      # 2 cách Starlette nhận biết client đã ngắt
+def test_client_disconnect_releases_the_conversation(client, monkeypatch, spec_version):
+    """
+    Bấm Dừng / mất mạng giữa câu trả lời: khoá hội thoại phải được nhả NGAY (không đợi bộ dọn rác của
+    Python), nếu không câu hỏi kế tiếp trong cùng cuộc trò chuyện sẽ chờ mãi. Lượt dở không được lưu.
+    Gọi thẳng ứng dụng ASGI vì TestClient không giả lập được việc ngắt kết nối giữa chừng.
+    """
+    import gc
+    import json
+
+    import anyio
+
+    class SlowEngine(FakeEngine):
+        def run(self, question, departments=None, **_kwargs):
+            for i in range(500):
+                yield "text", "x" * (i + 1)
+            yield "done", Answer(question=question, text="xong")
+
+    svc = rest._svc()
+    monkeypatch.setattr(svc, "engine", SlowEngine())
+    cid = svc.create("app:U0001")["id"]
+    body = json.dumps({"question": "q", "stream": True}).encode()
+    scope = {"type": "http", "asgi": {"version": "3.0", "spec_version": spec_version}, "http_version": "1.1",
+             "method": "POST", "scheme": "http", "path": f"/api/v1/conversations/{cid}/messages", "raw_path": b"",
+             "query_string": b"", "root_path": "", "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 8090),
+             "headers": [(b"authorization", f"Bearer {TOKEN_A}".encode()), (b"content-type", b"application/json"),
+                         (b"content-length", str(len(body)).encode())]}
+
+    async def run():
+        gone, chunks, requests = anyio.Event(), [], [{"type": "http.request", "body": body, "more_body": False}]
+
+        async def send(message):
+            if message["type"] == "http.response.body" and message.get("body"):
+                chunks.append(message)
+                if len(chunks) >= 3:
+                    gone.set()
+                    if spec_version == "2.4":
+                        raise OSError("client đã đóng kết nối")
+
+        async def receive():
+            if requests:
+                return requests.pop()
+            await gone.wait()
+            return {"type": "http.disconnect"}
+
+        with anyio.fail_after(10):
+            try:
+                await client.app(scope, receive, send)
+            except Exception as e:  # noqa: BLE001 – 2.4: Starlette báo ClientDisconnect lên server, giữ lại như uvicorn
+                errors.append(e)
+        assert len(chunks) >= 3                                # đã thật sự đang stream dở
+        locked.append(svc._lock(cid).locked())
+
+    errors, locked = [], []
+    gc.collect()
+    gc.disable()
+    try:
+        anyio.run(run)
+    finally:
+        gc.enable()
+    assert locked == [False]
+    assert svc.store.get(cid)["turn_count"] == 0
+
+
 # --------------------------------------------------------------------------- #
 # Chế độ cũ (api_key): user_id bắt buộc – không còn lỗ "bỏ trống user_id là xem được hết"
 # --------------------------------------------------------------------------- #
@@ -247,6 +311,81 @@ def test_procedure_invalid_code_detected():
                            "Phiên đăng nhập không hợp lệ hoặc đã hết hạn. (52000) (SQLExecDirectW)")
     assert auth._sql_error_number(e) in auth.SESSION_INVALID_CODES
     assert auth._sql_error_number(Exception("08001", "[08001] không kết nối được")) is None
+
+
+# --------------------------------------------------------------------------- #
+# Tra token bằng procedure (APP_AUTH_METHOD=procedure)
+# --------------------------------------------------------------------------- #
+class _FailingCursor:
+    """Con trỏ giả: ghi lại câu lệnh rồi ném lỗi ODBC (hoặc trả một dòng)."""
+
+    def __init__(self, error=None, row=None):
+        self.error, self.row, self.executed = error, row, []
+        self.description = [("UserId",), ("Email",), ("UserName",), ("Privilege",), ("ExpiresAt",)]
+
+    def execute(self, sql, *params):
+        self.executed.append((sql, params))
+        if self.error is not None:
+            raise self.error
+
+    def fetchone(self):
+        return self.row
+
+
+class _FakeConnection:
+    def __init__(self, cursor):
+        self._cursor, self.closed = cursor, False
+
+    def cursor(self):
+        return self._cursor
+
+    def close(self):
+        self.closed = True
+
+
+def _odbc_error(number, text):
+    import pyodbc
+    return pyodbc.ProgrammingError("42000", f"[42000] [Microsoft][ODBC Driver 18 for SQL Server][SQL Server]{text} "
+                                            f"({number}) (SQLExecDirectW)")
+
+
+def test_procedure_is_the_default_method():
+    from chatbot.config import Settings
+    assert Settings.model_fields["app_auth_method"].default == "procedure"
+
+
+def test_lookup_calls_the_procedure(monkeypatch):
+    """APP_AUTH_METHOD=procedure: chỉ EXEC procedure, không SELECT bảng của app."""
+    monkeypatch.setattr(settings, "app_auth_method", "procedure")
+    cursor = _FailingCursor(row=("U0001 ", "an@example.com", "An", "User", datetime.now()))
+    conn = _FakeConnection(cursor)
+    monkeypatch.setattr(auth, "_connect", lambda: conn)
+    assert auth.lookup_session(b"\x01" * 32) == AppUser("U0001", "an@example.com", "An", "User")
+    sql, params = cursor.executed[0]
+    assert "EXEC dbo.usp_Chatbot_ResolveSession @TokenHash = ?" in sql and "SELECT" not in sql
+    assert params == (b"\x01" * 32,) and conn.closed
+
+
+@pytest.mark.parametrize("number, text, expected", [
+    (2812, "Could not find stored procedure 'dbo.usp_Chatbot_ResolveSession'.", "41_proc_chatbot_resolve_session.sql"),
+    (229, "The EXECUTE permission was denied on the object 'usp_Chatbot_ResolveSession'.", "03_app_auth_login.sql"),
+    (1205, "Transaction was deadlocked.", "Không tra được phiên đăng nhập"),
+])
+def test_setup_errors_say_what_to_run(monkeypatch, number, text, expected):
+    """Thiếu procedure / thiếu quyền -> thông báo chỉ rõ script cần chạy, không phải lỗi chung chung."""
+    monkeypatch.setattr(settings, "app_auth_method", "procedure")
+    conn = _FakeConnection(_FailingCursor(error=_odbc_error(number, text)))
+    monkeypatch.setattr(auth, "_connect", lambda: conn)
+    with pytest.raises(auth.AuthUnavailable) as caught:
+        auth.lookup_session(b"\x01" * 32)
+    assert expected in str(caught.value) and conn.closed
+
+
+def test_procedure_reports_invalid_token_as_not_logged_in(monkeypatch):
+    monkeypatch.setattr(settings, "app_auth_method", "procedure")
+    monkeypatch.setattr(auth, "_connect", lambda: _FakeConnection(
+        _FailingCursor(error=_odbc_error(52000, "Phiên đăng nhập không hợp lệ hoặc đã hết hạn."))))
+    assert auth.lookup_session(b"\x01" * 32) is None
 
 
 # --------------------------------------------------------------------------- #

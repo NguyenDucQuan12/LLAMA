@@ -1,15 +1,16 @@
 """
-chatbot_env.py – In các dòng cần chép vào tệp .env của CHATBOT (máy Windows).
+chatbot_env.py – In các dòng cần chép vào tệp .env của máy chạy CHATBOT.
 
     sudo python3 chatbot_env.py
 
 Chatbot gọi Qwen4 qua API kiểu OpenAI của Strata, cần đúng 3 giá trị:
-    LLM_BASE_URL = http://<IP máy chủ>:<STRATA_PORT>/v1
+    LLM_BASE_URL = http://<IP máy chạy Qwen4>:<STRATA_PORT>/v1
     LLM_MODEL    = tên mô hình mà GET /v1/models trả về
     API_KEY      = key trong /opt/ai/config/strata.env
 
-Script đọc 3 giá trị đó ngay trên máy chủ, kiểm tra Strata có đang nghe mạng
-LAN không (nếu không, máy Windows không gọi được), rồi in sẵn các dòng .env.
+Script đọc 3 giá trị đó ngay trên máy chạy Qwen4, kiểm tra Strata có đang nghe mạng
+LAN không (nếu không, máy chạy chatbot không gọi được), rồi in sẵn các dòng .env.
+IP được tự lấy từ card mạng của máy, không phải gõ tay.
 Màn hình sẽ HIỆN KEY: đừng chụp màn hình / dán vào nơi công khai.
 """
 import json
@@ -34,6 +35,8 @@ iface = default_iface()
 ip = str(iface.ip) if iface else "<IP-máy-chủ>"
 
 access = conf.get("STRATA_ACCESS") or "local"
+# ss -ltnH "sport = :<cổng>" = liệt kê địa chỉ đang chờ kết nối ở đúng cổng này (giải thích từng
+# cờ: lan_status.py)
 out = subprocess.run(["ss", "-ltnH", f"sport = :{port}"], capture_output=True, text=True).stdout
 # Mỗi dòng: State Recv-Q Send-Q Địa-chỉ-nghe Peer -> chỉ lấy cột 4 (cột Peer luôn là 0.0.0.0:*)
 listening = [line.split()[3] for line in out.splitlines() if len(line.split()) >= 4]

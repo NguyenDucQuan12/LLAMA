@@ -13,7 +13,7 @@ màn hình "strata launch" dưới user aisvc. Trong màn hình đó chọn:
   Context      64K                 Memory format (KV)   8-bit
   Pictures     No                  Parallel             fit to your card
   Tuning       quick hoặc skip (dò kỹ để riêng: tune.py)
-  Access       This computer only, port = STRATA_PORT script in ra (máy .102: 8068)
+  Access       This computer only, port = STRATA_PORT script in ra (bản mẫu: 8068)
   Key          bỏ qua (script đã truyền key trong strata.env)
   Preset       Strata tự đặt tên, ví dụ "Balanced 64K" – giữ tên đó
 
@@ -34,6 +34,8 @@ def main() -> None:
     if not strata_installed():
         die("Chưa cài Strata. Chạy install.py trước.")
     conf = need_conf()
+    # Phải dừng Strata đang chạy: màn hình "strata launch" sẽ tự chạy mô hình, hai bản cùng lúc
+    # thì thiếu VRAM và tranh nhau một cổng. Dừng watchdog trước để nó không bật Strata lại.
     if is_active():
         log("Dừng strata.service trước")
         run(["systemctl", "stop", "strata-watchdog.timer"], check=False)
@@ -45,6 +47,10 @@ def main() -> None:
     as_svc([str(STRATA), "models", "list"], check=False)
 
     log("Mở màn hình chọn mô hình. Chọn như hướng dẫn ở đầu tệp choose_model.py.")
+    #   launch                             : mở màn hình chọn và chạy mô hình
+    #   --data-dir /opt/ai/models          : nơi lưu mô hình tải về
+    #   --api-key-env STRATA_API_KEY       : lấy key từ BIẾN MÔI TRƯỜNG tên này, để key không hiện
+    #                                        trên dòng lệnh (người khác gõ "ps" không thấy)
     as_svc([str(STRATA), "launch", "--data-dir", str(AI_ROOT / "models"),
             "--api-key-env", "STRATA_API_KEY"], with_key=True, check=False)
 
@@ -61,6 +67,8 @@ def main() -> None:
         warn(f'STRATA_PRESET="{preset}" KHÔNG có trong danh sách trên: strata.service sẽ không chạy.')
         warn(f"Sửa dòng STRATA_PRESET trong {CONF_FILE} thành tên ở cột đầu (giữ nguyên dấu cách,"
              " chữ hoa), ví dụ:")
+        # sed -i 's/A/B/' tệp = tìm A thay bằng B, ghi thẳng vào tệp. "^STRATA_PRESET=.*" = cả dòng
+        # bắt đầu bằng STRATA_PRESET=
         warn(f'  sudo sed -i \'s/^STRATA_PRESET=.*/STRATA_PRESET="Balanced 64K"/\' {CONF_FILE}')
     print("\nTiếp theo:  sudo python3 start.py")
 

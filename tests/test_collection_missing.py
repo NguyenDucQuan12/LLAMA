@@ -1,7 +1,7 @@
 """
 Test: Qdrant chưa có collection của model embedding đang cấu hình.
 
-Tình huống thật (17/12/2026): máy 250 chạy API, Qdrant ở Linux, nhưng Qdrant không có
+Tình huống thật (17/12/2026): máy hỏi đáp chạy API, Qdrant ở máy khác, nhưng Qdrant đó không có
 collection "docs__qwen3-embedding-4b" -> trước đây API in "404 Not Found" khó hiểu.
 Giờ phải:
   1. báo CollectionMissingError (HTTP 503) kèm tên các collection đang có;

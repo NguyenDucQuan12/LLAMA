@@ -37,12 +37,12 @@ def _keep_torch_off_gpu() -> None:
     """
     PDF_DEVICE=cpu: cấm torch đụng tới GPU trong tiến trình này.
 
-    Vì sao cần (lỗi thật 18/12/2026 trên máy .250, cài torch BẢN GPU 2.15.0+cu132):
+    Vì sao cần (lỗi thật 18/12/2026 trên máy nạp, cài torch BẢN GPU 2.15.0+cu132):
         Model bố cục RT-DETRv2 của transformers 5.x, dù chạy CPU, mỗi lần forward vẫn hỏi
         torch.cuda.is_current_stream_capturing() ("có đang ghi CUDA graph không?"). Với torch
         bản GPU, câu hỏi này đi vào c10_cuda.dll khi CUDA chưa khởi tạo trong luồng xử lý của
         Docling -> truy cập sai bộ nhớ (0xC0000005), cả tiến trình chết, không traceback.
-        Laptop dùng torch bản CPU nên hàm đó chỉ ném lỗi Python (transformers tự bắt) -> không sao.
+        Máy phát triển (laptop) dùng torch bản CPU nên hàm đó chỉ ném lỗi Python (transformers tự bắt) -> không sao.
 
     Cách chữa (cả hai đều vô hại với torch bản CPU):
       1. CUDA_VISIBLE_DEVICES="" : torch coi như máy không có GPU (đọc khi torch khởi tạo CUDA

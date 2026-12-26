@@ -6,8 +6,8 @@ Mọi module khác chỉ cần:
     print(settings.llm_model)
 
 Vì sao gom về một chỗ?
-    - Đổi máy chạy embedding/rerank (local <-> 172.16.34.250), đổi Qdrant local
-      <-> server... đều chỉ sửa .env, không phải sửa code.
+    - Đổi máy chạy embedding/rerank (sửa EMBED_URL / RERANK_URL), đổi Qdrant lưu
+      tệp <-> server... đều chỉ sửa .env, không phải sửa code.
     - pydantic-settings tự kiểm tra kiểu: ghi "RERANK_TOP_N=abc" sẽ báo lỗi ngay
       khi khởi động thay vì lỗi khó hiểu ở giữa chừng.
 
@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------------ #
     # 1. Model trả lời (Qwen4 qua Strata)
     # ------------------------------------------------------------------ #
+    # Địa chỉ MÁY CHẠY QWEN4. IP ở đây chỉ là giá trị dự phòng khi .env không có LLM_BASE_URL;
+    # máy đổi IP thì sửa LLM_BASE_URL trong .env, không sửa tệp này.
     llm_base_url: str = "http://172.16.34.102:8068/v1"
     llm_model: str = "qwen4-35b-a3b-balanced"
     # Chấp nhận cả tên LLM_API_KEY lẫn API_KEY (tên trong tệp .env ban đầu)
@@ -55,25 +57,37 @@ class Settings(BaseSettings):
     llm_reasoning_effort: str = "off"     # mức "suy nghĩ" của model (off = tắt cho nhanh)
 
     # ------------------------------------------------------------------ #
-    # 2. Embedding + Rerank: hai bộ cấu hình, chọn bằng EMBED_TARGET
+    # 2. Embedding + Rerank: MỖI server khai báo riêng ĐỊA CHỈ + TÊN MODEL
     # ------------------------------------------------------------------ #
-    # local  = server embedding/rerank chạy cùng máy chatbot (127.0.0.1)
-    # remote = máy 172.16.34.250 (model 4B, chính xác hơn)
-    embed_target: Literal["local", "remote"] = "local"
+    # EMBED_URL / RERANK_URL : server chạy ở MÁY NÀO
+    #     cùng máy với chatbot -> http://127.0.0.1:<cổng>/v1
+    #     máy khác             -> http://<IP máy đó>:<cổng>/v1
+    # EMBED_MODEL / RERANK_MODEL : server đó đang chạy model CỠ NÀO (0.6B / 4B / 8B)
+    # Hai server độc lập: embedding ở máy A, rerank ở máy B là bình thường.
+    # (validation_alias: tên biến trong .env; tên trường khác đi vì embed_url... là
+    #  thuộc tính suy ra ở cuối class – xem _pick_server)
+    cfg_embed_url: str = Field(default="", validation_alias="EMBED_URL")
+    cfg_embed_model: str = Field(default="", validation_alias="EMBED_MODEL")
+    cfg_rerank_url: str = Field(default="", validation_alias="RERANK_URL")
+    cfg_rerank_model: str = Field(default="", validation_alias="RERANK_MODEL")
 
-    # --- Bộ "local" (dùng khi EMBED_TARGET=local) ---
+    embed_api_key: str = "local-key"   # khoá gọi server embedding/rerank (phải trùng khoá server)
+
+    # --- KIỂU CŨ (vẫn đọc được để .env cũ không hỏng) ---
+    # Trước đây chọn CẢ HAI server cùng lúc bằng EMBED_TARGET=local|remote rồi đọc
+    # nhóm LOCAL_* hoặc REMOTE_*. Chỉ dùng khi biến kiểu mới tương ứng ĐỂ TRỐNG.
+    #   LOCAL_*  = server chạy cùng máy với chatbot (127.0.0.1)
+    #   REMOTE_* = server chạy ở máy khác. IP mặc định ở đây chỉ là ví dụ và là giá trị dự phòng
+    #              cho .env cũ; máy chạy embedding / rerank hiện tại ghi trong .env.
+    embed_target: Literal["local", "remote"] = "local"
     local_embed_url: str = "http://127.0.0.1:8001/v1"
     local_embed_model: str = "Qwen3-Embedding-0.6B"
     local_rerank_url: str = "http://127.0.0.1:8002/v1"
     local_rerank_model: str = "Qwen3-Reranker-0.6B"
-
-    # --- Bộ "remote" (dùng khi EMBED_TARGET=remote) ---
     remote_embed_url: str = "http://172.16.34.250:8001/v1"
     remote_embed_model: str = "Qwen3-Embedding-4B"
     remote_rerank_url: str = "http://172.16.34.250:8002/v1"
     remote_rerank_model: str = "Qwen3-Reranker-4B"
-
-    embed_api_key: str = "local-key"   # khoá gọi server embedding/rerank (server nội bộ thường không kiểm tra)
 
     # ------------------------------------------------------------------ #
     # 3. Qdrant
@@ -148,10 +162,12 @@ class Settings(BaseSettings):
     app_auth_db: str = ""                         # CSDL của app desktop, ví dụ LabelInspection
     app_auth_user: str = ""                       # login SQL dùng để tra token (trống = đăng nhập Windows)
     app_auth_password: str = ""
-    # query     : SELECT thẳng AuthSessions + Users (cần quyền SELECT 2 bảng này)
-    # procedure : EXEC procedure tra token (khuyên dùng: login chỉ cần quyền EXECUTE, xem
-    #             scripts/sql/03_app_auth_login.sql và migration của app desktop)
-    app_auth_method: Literal["query", "procedure"] = "query"
+    # procedure : (mặc định) EXEC procedure tra token. Login chỉ cần quyền EXECUTE, không đọc được bảng nào.
+    #             Cần chạy trước trên CSDL của app: docs/database/40_*.sql, 41_*.sql của app desktop
+    #             (docs/HUONG_DAN.md, mục 5.4)
+    # query     : SELECT thẳng AuthSessions + Users (cần quyền SELECT 2 bảng này) – chỉ dùng tạm khi
+    #             chưa nhờ được DBA tạo procedure
+    app_auth_method: Literal["query", "procedure"] = "procedure"
     app_auth_procedure: str = "dbo.usp_Chatbot_ResolveSession"
     app_auth_cache_seconds: int = 60              # nhớ kết quả tra token bấy nhiêu giây (đăng xuất có hiệu lực chậm tối đa chừng này)
     app_auth_owner_prefix: str = "app:"           # chủ cuộc trò chuyện lưu là "app:<UserId>" (tránh trùng user_id kiểu cũ)
@@ -217,25 +233,44 @@ class Settings(BaseSettings):
     # Các giá trị SUY RA từ cấu hình ở trên (không đặt trực tiếp trong .env)
     # ================================================================== #
 
+    def _pick_server(self, field: str) -> str:
+        """Giá trị đang dùng của field ("embed_url", "rerank_model"...):
+        biến kiểu mới (EMBED_URL...) nếu có, không thì kiểu cũ LOCAL_*/REMOTE_* theo EMBED_TARGET."""
+        new = getattr(self, f"cfg_{field}").strip()
+        return new or getattr(self, f"{self.embed_target}_{field}")
+
     @property
     def embed_url(self) -> str:
-        """URL server embedding theo EMBED_TARGET đang chọn."""
-        return self.local_embed_url if self.embed_target == "local" else self.remote_embed_url
+        """URL server embedding (EMBED_URL, hoặc kiểu cũ theo EMBED_TARGET)."""
+        return self._pick_server("embed_url")
 
     @property
     def embed_model(self) -> str:
-        """Tên model embedding theo EMBED_TARGET."""
-        return self.local_embed_model if self.embed_target == "local" else self.remote_embed_model
+        """Tên model embedding (EMBED_MODEL) – quyết định tên collection Qdrant."""
+        return self._pick_server("embed_model")
 
     @property
     def rerank_url(self) -> str:
-        """URL server rerank theo EMBED_TARGET."""
-        return self.local_rerank_url if self.embed_target == "local" else self.remote_rerank_url
+        """URL server rerank (RERANK_URL, hoặc kiểu cũ theo EMBED_TARGET)."""
+        return self._pick_server("rerank_url")
 
     @property
     def rerank_model(self) -> str:
-        """Tên model rerank theo EMBED_TARGET."""
-        return self.local_rerank_model if self.embed_target == "local" else self.remote_rerank_model
+        """Tên model rerank (RERANK_MODEL)."""
+        return self._pick_server("rerank_model")
+
+    @property
+    def legacy_server_vars(self) -> list[str]:
+        """Biến kiểu mới còn TRỐNG (đang phải lấy giá trị từ kiểu cũ EMBED_TARGET) – để nhắc chuyển."""
+        return [name.upper() for name in ("embed_url", "embed_model", "rerank_url", "rerank_model")
+                if not getattr(self, f"cfg_{name}").strip()]
+
+    @staticmethod
+    def where(url: str) -> str:
+        """Mô tả máy của một URL: "cùng máy chatbot" (127.0.0.1/localhost) hoặc "máy <IP>"."""
+        from urllib.parse import urlparse
+        host = urlparse(url).hostname or "?"
+        return "cùng máy chatbot" if host in ("127.0.0.1", "localhost", "::1") else f"máy {host}"
 
     @property
     def collection_name(self) -> str:
@@ -322,11 +357,15 @@ class Settings(BaseSettings):
 
     def describe(self) -> str:
         """Tóm tắt cấu hình đang dùng (KHÔNG in khoá API) để in ra màn hình."""
-        qdrant = self.qdrant_url or f"local: {self.qdrant_local_path}"
+        qdrant = self.qdrant_url or f"lưu tệp trong máy (QDRANT_URL trống): {self.qdrant_local_path}"
         return (
             f"LLM       : {self.llm_model} @ {self.llm_base_url}\n"
-            f"Embedding : {self.embed_model} @ {self.embed_url}  (EMBED_TARGET={self.embed_target})\n"
-            f"Rerank    : {self.rerank_model} @ {self.rerank_url}  (bật={self.rerank_enabled})\n"
+            f"Embedding : {self.embed_model} @ {self.embed_url}  ({self.where(self.embed_url)})\n"
+            f"Rerank    : {self.rerank_model} @ {self.rerank_url}  ({self.where(self.rerank_url)}, "
+            f"bật={self.rerank_enabled})\n"
+            + (f"            (kiểu cũ: {', '.join(self.legacy_server_vars)} trống -> lấy theo "
+               f"EMBED_TARGET={self.embed_target}; nên chuyển sang 4 biến EMBED_URL/EMBED_MODEL/"
+               f"RERANK_URL/RERANK_MODEL)\n" if self.legacy_server_vars else "") +
             f"Qdrant    : {qdrant}  collection={self.collection_name}\n"
             f"Tài liệu  : {self.docs_path}  (đọc PDF/OCR bằng {self.pdf_device}, PDF_DEVICE; "
             f"mã nguồn: {'BẬT, ' + str(len(self.code_extension_set)) + ' loại tệp' if self.code_enabled else 'tắt'}, CODE_ENABLED)\n"

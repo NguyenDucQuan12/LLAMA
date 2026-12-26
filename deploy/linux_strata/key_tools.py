@@ -6,7 +6,7 @@ key_tools.py – Phần dùng chung của key_new.py và key_set.py (không ch�
      mỗi lần khởi động, strata.service nạp tệp này và truyền cho Strata.
   2. Cập nhật key cho bộ giám sát Grafana (nếu đã cài) và exporter.
   3. Strata đang chạy -> khởi động lại để dùng key mới (ngắt câu trả lời đang chạy).
-  4. In key mới. SAU ĐÓ PHẢI sửa API_KEY trong .env của chatbot (máy Windows) rồi
+  4. In key mới. SAU ĐÓ PHẢI sửa API_KEY trong .env của MỌI máy chạy chatbot rồi
      chạy lại "chatbot api", nếu không chatbot báo lỗi 401.
 """
 from __future__ import annotations
@@ -21,6 +21,7 @@ def apply_key(key: str) -> None:
     write_key_file(key)
     ok(f"Đã ghi key mới vào {ENV_FILE}")
     update_monitoring(key)
+    # try-restart = chỉ khởi động lại nếu dịch vụ ĐANG chạy (máy không cài exporter thì bỏ qua)
     systemctl("try-restart", "strata-exporter.service", check=False)
     if is_active():
         log("Khởi động lại Strata để dùng key mới (ngắt các câu trả lời đang chạy)…")

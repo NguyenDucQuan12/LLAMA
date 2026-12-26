@@ -23,11 +23,13 @@ người chỉ thấy hội thoại của chính mình, và client KHÔNG thể 
 
 Hai cách tra (APP_AUTH_METHOD)
 ------------------------------
+    procedure : (MẶC ĐỊNH) EXEC dbo.usp_Chatbot_ResolveSession @TokenHash. Login
+                chỉ cần quyền EXECUTE procedure này -> không đọc được bảng Users
+                (mật khẩu băm, email...). Điều kiện tra nằm trong CSDL của app,
+                app đổi cách lưu phiên thì chỉ sửa procedure, không sửa chatbot.
+                Tạo bằng 2 script của app desktop: docs/database/40_*.sql, 41_*.sql.
     query     : SELECT trực tiếp AuthSessions JOIN Users. Login cần quyền SELECT
-                2 bảng đó. Dùng được ngay với login hiện có của app.
-    procedure : EXEC dbo.usp_Chatbot_ResolveSession @TokenHash. Login chỉ cần
-                quyền EXECUTE procedure này -> không đọc được bảng Users
-                (mật khẩu băm, email...). KHUYÊN DÙNG khi chạy thật.
+                2 bảng đó. Chỉ dùng tạm khi chưa tạo được procedure.
 
 Bộ nhớ đệm
 ----------
@@ -56,8 +58,11 @@ log = logging.getLogger(__name__)
 
 NEGATIVE_CACHE_SECONDS = 10      # nhớ "token sai" trong bấy nhiêu giây
 CACHE_MAX_ENTRIES = 5000         # quá số mục này thì dọn các mục đã hết hạn
-# Mã THROW của dbo.usp_Chatbot_ResolveSession (migration 010 của app desktop)
+# Mã THROW của dbo.usp_Chatbot_ResolveSession (docs/database/41_proc_chatbot_resolve_session.sql của app desktop)
 SESSION_INVALID_CODES = {52000, 52001}
+# Mã lỗi SQL Server do cài đặt thiếu -> nói rõ phải làm gì thay vì chỉ "Không tra được phiên đăng nhập"
+SQL_PROC_NOT_FOUND = 2812
+SQL_PERMISSION_DENIED = 229
 _PROC_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
 
 # Câu tra token – giữ GIỐNG HỆT điều kiện của app desktop (get_user_by_session)
@@ -104,13 +109,26 @@ class AuthUnavailable(Exception):
 
 def _sql_error_number(e: Exception) -> int | None:
     """Lấy mã lỗi SQL Server (ví dụ 52000) từ thông báo ODBC dạng "... (52000) (SQLExecDirectW)"."""
-    m = re.search(r"\((\d{4,6})\)", str(e.args[1] if len(e.args) > 1 else e))
+    m = re.search(r"\((\d{3,6})\)", str(e.args[1] if len(e.args) > 1 else e))
     return int(m.group(1)) if m else None
 
 
 def token_hash(token: str) -> bytes:
     """SHA-256 của token, đúng cách app desktop lưu vào AuthSessions.TokenHash (binary(32))."""
     return hashlib.sha256(token.encode("utf-8")).digest()
+
+
+def _setup_hint(number: int | None) -> str:
+    """Thông báo lỗi khi tra token; lỗi do cài đặt thiếu thì chỉ rõ script cần chạy."""
+    if number == SQL_PROC_NOT_FOUND:
+        return (f"CSDL {settings.app_auth_db} của app chưa có procedure {settings.app_auth_procedure}. Chạy "
+                "40_table_app_schema_migrations.sql rồi 41_proc_chatbot_resolve_session.sql "
+                "(docs/database của app desktop)")
+    if number == SQL_PERMISSION_DENIED:
+        need = (f"EXECUTE {settings.app_auth_procedure} (chạy scripts/sql/03_app_auth_login.sql)"
+                if settings.app_auth_method == "procedure" else "SELECT bảng AuthSessions và Users")
+        return f"Login của chatbot chưa có quyền {need} trên CSDL {settings.app_auth_db}"
+    return "Không tra được phiên đăng nhập"
 
 
 # --------------------------------------------------------------------------- #
@@ -175,10 +193,11 @@ def lookup_session(hashed: bytes) -> AppUser | None:
         row = cur.fetchone()      # SELECT TOP (1) / procedure: tối đa một dòng
         cols = [c[0].lower() for c in cur.description] if row is not None else []
     except pyodbc.Error as e:
-        if _sql_error_number(e) in SESSION_INVALID_CODES:
+        number = _sql_error_number(e)
+        if number in SESSION_INVALID_CODES:
             return None                      # procedure báo "token không hợp lệ" -> 401, không phải 503
-        log.warning("Tra token lỗi (SQLSTATE %s, mã %s)", e.args[0] if e.args else "?", _sql_error_number(e))
-        raise AuthUnavailable("Không tra được phiên đăng nhập") from None
+        log.warning("Tra token lỗi (SQLSTATE %s, mã %s)", e.args[0] if e.args else "?", number)
+        raise AuthUnavailable(_setup_hint(number)) from None
     finally:
         conn.close()
     if row is None:

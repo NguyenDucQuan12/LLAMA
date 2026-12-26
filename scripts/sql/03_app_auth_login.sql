@@ -11,9 +11,10 @@
      SQL Server của chatbot.
 
    Điều kiện trước:
-     Đã chạy 2 migration của app desktop trên CSDL của app (ví dụ LabelInspection):
-       Template-Windows-App-Python\assets\sql\migrations\000_app_schema_migrations.sql
-       Template-Windows-App-Python\assets\sql\migrations\010_chatbot_resolve_session.sql
+     Đã chạy 2 script của app desktop trên CSDL của app, theo thứ tự (trong mỗi tệp
+     sửa @DatabaseName thành tên CSDL của app, ví dụ LabelInspection):
+       Template-Windows-App-Python\docs\database\40_table_app_schema_migrations.sql
+       Template-Windows-App-Python\docs\database\41_proc_chatbot_resolve_session.sql
      (tạo procedure dbo.usp_Chatbot_ResolveSession + role role_chatbot_auth)
 
    Cách chạy (SSMS, chế độ bình thường – KHÔNG cần SQLCMD Mode):
@@ -71,7 +72,7 @@ BEGIN TRY
                                    AND DATABASE_PRINCIPAL_ID(N''role_chatbot_auth'') IS NOT NULL THEN 1 ELSE 0 END;';
     EXEC @inDb @sql, N'@ok bit OUTPUT', @ok = @ok OUTPUT;
     IF @ok = 0
-        THROW 50004, N'CSDL app chưa có dbo.usp_Chatbot_ResolveSession / role_chatbot_auth. Chạy migration 000 và 010 của app desktop trước.', 1;
+        THROW 50004, N'CSDL app chưa có dbo.usp_Chatbot_ResolveSession / role_chatbot_auth. Chạy 40_table_app_schema_migrations.sql và 41_proc_chatbot_resolve_session.sql (docs/database của app desktop) trước.', 1;
 
     -- 2. Login (cấp server) ----------------------------------------------------------
     IF NOT EXISTS (SELECT 1 FROM sys.server_principals WHERE name = @Login)

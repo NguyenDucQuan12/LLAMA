@@ -4,9 +4,10 @@ lan_status.py – Xem Strata đang nghe ở đâu và tường lửa cho phép g
     sudo python3 lan_status.py
 
 Đúng khi đã bật LAN:
-  - "Đang nghe" có 0.0.0.0:8068 (hoặc *:8068). Nếu chỉ thấy 172.16.34.102:8068 mà
-    không có 127.0.0.1 thì health.py và watchdog trên máy chủ sẽ báo lỗi.
-  - UFW (nếu bật) có dòng: 8068/tcp ALLOW 172.16.34.0/24
+  - "Đang nghe" có 0.0.0.0:8068 (hoặc *:8068) = nhận kết nối ở mọi địa chỉ của máy. Nếu chỉ thấy
+    <IP máy này>:8068 (ví dụ 172.16.34.102:8068) mà không có 127.0.0.1 thì health.py và watchdog
+    chạy trên chính máy này sẽ báo lỗi, vì chúng gọi Strata qua 127.0.0.1.
+  - UFW (nếu bật) có dòng: 8068/tcp ALLOW <dải mạng của bạn>, ví dụ 172.16.34.0/24
 """
 import subprocess
 
@@ -19,6 +20,9 @@ port = sl.port_of(conf)
 print(f"STRATA_ACCESS: {conf.get('STRATA_ACCESS') or 'local'}   "
       f"STRATA_LAN_CIDR: {conf.get('STRATA_LAN_CIDR') or '-'}   cổng: {port}")
 
+# ss = liệt kê kết nối mạng của máy:
+#   -l chỉ các cổng đang CHỜ kết nối ("nghe") · -t chỉ TCP · -n in số cổng thay vì tên dịch vụ
+#   -H bỏ dòng tiêu đề · "sport = :8068" chỉ lấy đúng cổng này
 print("Đang nghe:")
 out = subprocess.run(["ss", "-ltnH", f"sport = :{port}"], capture_output=True, text=True).stdout
 for line in out.splitlines():

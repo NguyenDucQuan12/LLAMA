@@ -1,9 +1,13 @@
+# strata-watchdog.timer – đồng hồ hẹn giờ gọi strata-watchdog.service.
 [Unit]
 Description=Chạy strata-watchdog mỗi phút
 
 [Timer]
+# Lần đầu: 10 phút sau khi bật máy, để Strata kịp nạp mô hình (kiểm tra sớm sẽ tưởng là hỏng)
 OnBootSec=10min
+# Sau đó: cứ 1 phút một lần, tính từ lần chạy trước
 OnUnitActiveSec=1min
+# Cho phép lệch tối đa 10 giây (hệ thống gộp nhiều hẹn giờ lại cho nhẹ máy)
 AccuracySec=10s
 
 [Install]

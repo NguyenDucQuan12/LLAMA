@@ -8,7 +8,7 @@
 
    CHẠY Ở ĐÂU
      SQL Server chứa dữ liệu nghiệp vụ mà chatbot cần đọc (SQL_SERVER trong .env,
-     hiện là .\SQLEXPRESS trên laptop).
+     ví dụ .\SQLEXPRESS = bản SQL Express cài ngay trên máy chạy chatbot).
 
    CÁCH CHẠY (SSMS, chế độ bình thường – KHÔNG cần SQLCMD Mode)
      1. Mở SSMS, đăng nhập bằng tài khoản có quyền sysadmin.

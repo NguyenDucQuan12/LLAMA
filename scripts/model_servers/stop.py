@@ -25,7 +25,7 @@ import common as m   # cấu hình + đường dẫn + hàm dùng chung (common.
 
 
 def main() -> None:
-    for srv in m.ALL_SERVERS:   # tắt cả hai, không phụ thuộc CHAY_SERVER
+    for srv in m.ALL_SERVERS:   # tắt cả hai, không phụ thuộc "CHAY" (kể cả server đã chạy trước khi tắt CHAY)
         name = srv["name"]
         pf = m.pid_file(name)
         if not pf.exists():

@@ -1,5 +1,5 @@
 """
-Test: PDF_DEVICE=cpu thì torch không được đụng GPU (lỗi thật 18/12/2026 trên máy .250).
+Test: PDF_DEVICE=cpu thì torch không được đụng GPU (lỗi thật 18/12/2026 trên máy nạp).
 
 torch bản GPU + transformers 5.x: model bố cục gọi torch.cuda.is_current_stream_capturing()
 -> sập trong c10_cuda.dll (0xC0000005). _keep_torch_off_gpu() phải ẩn GPU và thay hàm đó.

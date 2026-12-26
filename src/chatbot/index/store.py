@@ -15,8 +15,9 @@ Hai chế độ chạy Qdrant (chọn trong .env):
                         không cần Docker. Giới hạn: CHỈ MỘT tiến trình được mở
                         thư mục này tại một thời điểm (đang chạy giao diện thì
                         tắt giao diện trước khi chạy "chatbot ingest").
-    QDRANT_URL có    -> nối tới Qdrant server (Docker / máy 172.16.34.250),
-                        nhiều tiến trình dùng chung được.
+    QDRANT_URL có    -> nối tới Qdrant server trên máy chạy Qdrant (Docker), dạng
+                        http://<IP máy chạy Qdrant>:6333, ví dụ http://172.16.34.102:6333.
+                        Nhiều tiến trình, nhiều máy dùng chung được.
 """
 
 from __future__ import annotations
@@ -41,7 +42,7 @@ class CollectionMissingError(RuntimeError):
     Qdrant không có collection của model embedding đang cấu hình.
 
     Hay gặp khi máy hỏi đáp và máy nạp KHÔNG khớp nhau: khác QDRANT_URL, khác tên
-    model embedding (REMOTE_/LOCAL_EMBED_MODEL quyết định tên collection), hoặc
+    model embedding (EMBED_MODEL quyết định tên collection), hoặc
     chưa từng chạy "chatbot ingest" vào Qdrant này. `status` = 503 để API báo
     "dịch vụ chưa sẵn sàng" thay vì lỗi 500 chung chung.
     """
@@ -89,7 +90,7 @@ class VectorStore:
         return CollectionMissingError(
             f"Qdrant {self.where()} chưa có collection '{self.collection}' "
             f"(tên lấy từ model embedding '{settings.embed_model}'). Collection đang có: {others}. "
-            "Cách sửa: (1) nếu thấy collection của model khác thì sửa REMOTE_/LOCAL_EMBED_MODEL "
+            "Cách sửa: (1) nếu thấy collection của model khác thì sửa EMBED_MODEL "
             "trong .env cho GIỐNG máy nạp; (2) nếu trống thì chạy 'chatbot ingest' trên máy nạp; "
             "(3) kiểm tra QDRANT_URL giống máy nạp. Chạy 'chatbot check' để xem."
         )
